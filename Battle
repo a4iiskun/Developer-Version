@@ -1095,19 +1095,19 @@ end
 end
 end))
 
-local candyParts = {}
+local cubeParts = {}
 
-local function checkAndAddCandy(v)
-if v:IsA("BasePart") and string.find(string.lower(v.Name), "candy") then
-table.insert(candyParts, v)
+local function checkAndAddCube(v)
+if v:IsA("BasePart") and string.find(string.lower(v.Name), "cube") then
+table.insert(cubeParts, v)
 end
 end
 
 for _, v in pairs(workspace:GetDescendants()) do
-checkAndAddCandy(v)
+checkAndAddCube(v)
 end
 
-table.insert(connections, workspace.DescendantAdded:Connect(checkAndAddCandy))
+table.insert(connections, workspace.DescendantAdded:Connect(checkAndAddCube))
 
 table.insert(connections, RunService.RenderStepped:Connect(function()
 local character = player.Character
@@ -1115,12 +1115,12 @@ if not character then return end
 local hrp = character:FindFirstChild("HumanoidRootPart")
 if not hrp then return end
 
-for i = #candyParts, 1, -1 do
-local part = candyParts[i]
+for i = #cubeParts, 1, -1 do
+local part = cubeParts[i]
 if part and part.Parent then
 part.CFrame = hrp.CFrame
 else
-table.remove(candyParts, i)
+table.remove(cubeParts, i)
 end
 end
 
