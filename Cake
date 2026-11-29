@@ -42,6 +42,7 @@ local autoPackEnabled = false
 local autoPackLoopId = 0
 local autoPackOriginPos = nil
 local AUTO_PACK_RADIUS = 10
+local activeTouchCount = 0
 local originalOcclusionMode = player.DevCameraOcclusionMode
 local lastJumpReq = 0
 local Direction = Vector3.new(0.68324971199035645, -0.41061931848526001, 0.60378938913345337)
@@ -992,6 +993,19 @@ VirtualInputManager:SendKeyEvent(false, Enum.KeyCode.E, false, game)
 end)
 end
 
+UserInputService.TouchStarted:Connect(function()
+activeTouchCount += 1
+releasePackKey()
+end)
+
+UserInputService.TouchEnded:Connect(function()
+activeTouchCount = math.max(0, activeTouchCount - 1)
+end)
+
+local function isTouchInputActive()
+return activeTouchCount > 0 or UserInputService:GetFocusedTextBox() ~= nil
+end
+
 local function isWithinAutoPackRadius()
 if not autoPackOriginPos then
 return false
@@ -1049,7 +1063,7 @@ autoPackOriginPos = rootPart.Position
 end
 end
 
-if isWithinAutoPackRadius() then
+if isWithinAutoPackRadius() and not isTouchInputActive() then
 pcall(function()
 VirtualInputManager:SendKeyEvent(true, Enum.KeyCode.E, false, game)
 end)
