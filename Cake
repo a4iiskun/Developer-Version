@@ -79,7 +79,13 @@ local User10653023409TargetMaps = {
 ["レモンタルト"] = Vector3.new(41, 179, -30),
 ["いちご生クリーム"] = Vector3.new(79, 395, 13),
 ["ウィンタースノーケーキ"] = Vector3.new(166, 395, 44),
-["ブルーベリーチーズケーキ"] = Vector3.new(7, 199, -43)
+["ブルーベリーチーズケーキ"] = Vector3.new(7, 199, -43),
+["honey pancakes"] = Vector3.new(40, 251, 15),
+["tiramisu"] = Vector3.new(153, 259, 108),
+["lemon tart"] = Vector3.new(41, 179, -30),
+["strawberry cream"] = Vector3.new(79, 395, 13),
+["winter snow cake"] = Vector3.new(166, 395, 44),
+["blueberry cheesecake"] = Vector3.new(7, 199, -43)
 }
 
 local TargetMaps = DefaultTargetMaps
@@ -171,6 +177,14 @@ TeleportService:TeleportToPlaceInstance(game.PlaceId, game.JobId, player, nil, d
 end
 end
 
+local function normalizeMapName(name)
+local normalized = string.lower(name)
+normalized = string.gsub(normalized, "%s+", " ")
+normalized = string.gsub(normalized, "^%s*(.-)%s*$", "%1")
+normalized = string.gsub(normalized, " cake$", "")
+return normalized
+end
+
 local function getTargetMap()
 for _, object in ipairs(playerGui:GetDescendants()) do
 if object:IsA("TextLabel") or object:IsA("TextButton") or object:IsA("TextBox") then
@@ -187,14 +201,10 @@ parentObject = parentObject.Parent
 end
 
 if isVisible then
-local text = string.lower(object.Text)
-text = string.gsub(text, "%s+", " ")
-text = string.gsub(text, "^%s*(.-)%s*$", "%1")
-text = string.gsub(text, " cake$", "")
+local text = normalizeMapName(object.Text)
 
 for mapName, targetPosition in pairs(TargetMaps) do
-local normalizedName = string.lower(mapName)
-normalizedName = string.gsub(normalizedName, " cake$", "")
+local normalizedName = normalizeMapName(mapName)
 if text == normalizedName then
 return mapName, targetPosition
 end
