@@ -8,6 +8,10 @@ local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 local ProximityPromptService = game:GetService("ProximityPromptService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local StarterGui = game:GetService("StarterGui")
+local TeleportService = game:GetService("TeleportService")
+local VirtualInputManager = game:GetService("VirtualInputManager")
+local HttpService = game:GetService("HttpService")
 
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
@@ -22,6 +26,9 @@ if playerGui:FindFirstChild("BattleScriptGUI") then
 	playerGui.BattleScriptGUI:Destroy()
 end
 
+local SETTINGS_FILE = "BattleScriptGUI_Settings_" .. tostring(TARGET_GAME_ID) .. ".json"
+
+local autoFarmEnabled = false
 local autoDigEnabled = false
 local autoDigLoopId = 0
 local autoToiletEnabled = true
@@ -29,6 +36,10 @@ local autoSellEnabled = true
 local wsupEnabled = true
 local infJumpEnabled = true
 local nccamEnabled = true
+local autoPositionEnabled = true
+local autoPositionLoopId = 0
+local autoPackEnabled = false
+local autoPackLoopId = 0
 local originalOcclusionMode = player.DevCameraOcclusionMode
 local lastJumpReq = 0
 local Direction = Vector3.new(0.68324971199035645, -0.41061931848526001, 0.60378938913345337)
@@ -47,6 +58,134 @@ local SELL_TARGET_POSITION = Vector3.new(674, 2, -23)
 local SELL_TARGET_RADIUS = 5
 local postSellBusy = false
 local postSellLastClick = 0
+
+local TargetMaps = {
+	["wedding cake"] = Vector3.new(245, 540, 63),
+	["winter snow cake"] = Vector3.new(138, 396, 1),
+	["honey pancakes"] = Vector3.new(-25, 252, -26),
+	["lemon tart"] = Vector3.new(-47, 180, 25),
+	["tiramisu"] = Vector3.new(111, 261, 59),
+	["blueberry cheesecake"] = Vector3.new(-101, 200, 111),
+	["matcha"] = Vector3.new(251, 500, -29),
+	["strawberry cream"] = Vector3.new(24, 396, -5)
+}
+
+local function canUseFileIO()
+	return typeof(writefile) == "function" and typeof(readfile) == "function" and typeof(isfile) == "function"
+end
+
+local function buildSettingsTable()
+	return {
+		autoDig = autoDigEnabled,
+		autoSell = autoSellEnabled,
+		autoToilet = autoToiletEnabled,
+		wsup = wsupEnabled,
+		infJump = infJumpEnabled,
+		nccam = nccamEnabled,
+		autoPosition = autoPositionEnabled,
+		autoPack = autoPackEnabled
+	}
+end
+
+local function saveSettings()
+	if not canUseFileIO() then
+		return
+	end
+
+	pcall(function()
+		local encoded = HttpService:JSONEncode(buildSettingsTable())
+		writefile(SETTINGS_FILE, encoded)
+	end)
+end
+
+local function loadSettings()
+	if not canUseFileIO() then
+		return nil
+	end
+
+	local ok, result = pcall(function()
+		if not isfile(SETTINGS_FILE) then
+			return nil
+		end
+		local content = readfile(SETTINGS_FILE)
+		if typeof(content) ~= "string" or content == "" then
+			return nil
+		end
+		local decoded = HttpService:JSONDecode(content)
+		if typeof(decoded) ~= "table" then
+			return nil
+		end
+		return decoded
+	end)
+
+	if ok then
+		return result
+	end
+	return nil
+end
+
+local function getSavedBool(tbl, key, defaultValue)
+	if typeof(tbl) == "table" and typeof(tbl[key]) == "boolean" then
+		return tbl[key]
+	end
+	return defaultValue
+end
+
+local function getQueueTeleport()
+	return queue_on_teleport or (syn and syn.queue_on_teleport) or (fluxus and fluxus.queue_on_teleport)
+end
+
+local function rejoinAutoPosition()
+	local data = nil
+	local queue = getQueueTeleport()
+
+	if queue and player.Character then
+		data = player.Character:GetPivot()
+	end
+
+	if #Players:GetPlayers() <= 1 then
+		player:Kick("\nRejoining...")
+		task.wait(0.3)
+		TeleportService:Teleport(game.PlaceId, player, data)
+	else
+		TeleportService:TeleportToPlaceInstance(game.PlaceId, game.JobId, player, nil, data)
+	end
+end
+
+local function getTargetMap()
+	for _, object in ipairs(playerGui:GetDescendants()) do
+		if object:IsA("TextLabel") or object:IsA("TextButton") or object:IsA("TextBox") then
+			if object.Visible then
+				local isVisible = true
+				local parentObject = object.Parent
+
+				while parentObject and parentObject ~= playerGui do
+					if parentObject:IsA("GuiObject") and not parentObject.Visible then
+						isVisible = false
+						break
+					end
+					parentObject = parentObject.Parent
+				end
+
+				if isVisible then
+					local text = string.lower(object.Text)
+					text = string.gsub(text, "%s+", " ")
+					text = string.gsub(text, "^%s*(.-)%s*$", "%1")
+					text = string.gsub(text, " cake$", "")
+
+					for mapName, targetPosition in pairs(TargetMaps) do
+						local normalizedName = string.gsub(mapName, " cake$", "")
+						if text == normalizedName then
+							return mapName, targetPosition
+						end
+					end
+				end
+			end
+		end
+	end
+
+	return nil, nil
+end
 
 local function applyPromptDuration(prompt)
 	if not prompt:IsA("ProximityPrompt") then
@@ -516,13 +655,23 @@ scrollFrame.BackgroundTransparency = 1
 scrollFrame.BorderSizePixel = 0
 scrollFrame.ScrollBarThickness = 4
 scrollFrame.ScrollBarImageColor3 = Color3.fromRGB(90, 90, 90)
-scrollFrame.CanvasSize = UDim2.new(0, 0, 0, 257)
+scrollFrame.CanvasSize = UDim2.new(0, 0, 0, 386)
 scrollFrame.ZIndex = 51
+
+local autoFarmBtn = Instance.new("TextButton")
+autoFarmBtn.Parent = scrollFrame
+autoFarmBtn.Size = UDim2.new(1, -10, 0, 36)
+autoFarmBtn.Position = UDim2.new(0, 4, 0, 2)
+autoFarmBtn.Text = "AutoFarm : OFF"
+autoFarmBtn.BackgroundColor3 = Color3.fromRGB(46, 46, 46)
+autoFarmBtn.TextSize = 14
+autoFarmBtn.ZIndex = 52
+applyButtonStyle(autoFarmBtn)
 
 local autoDigBtn = Instance.new("TextButton")
 autoDigBtn.Parent = scrollFrame
 autoDigBtn.Size = UDim2.new(1, -10, 0, 36)
-autoDigBtn.Position = UDim2.new(0, 4, 0, 2)
+autoDigBtn.Position = UDim2.new(0, 4, 0, 45)
 autoDigBtn.Text = "AutoDig : ON"
 autoDigBtn.BackgroundColor3 = Color3.fromRGB(38, 55, 38)
 autoDigBtn.TextSize = 14
@@ -532,7 +681,7 @@ applyButtonStyle(autoDigBtn)
 local sellBtn = Instance.new("TextButton")
 sellBtn.Parent = scrollFrame
 sellBtn.Size = UDim2.new(1, -10, 0, 36)
-sellBtn.Position = UDim2.new(0, 4, 0, 45)
+sellBtn.Position = UDim2.new(0, 4, 0, 88)
 sellBtn.Text = "Sell : ON"
 sellBtn.BackgroundColor3 = Color3.fromRGB(38, 55, 38)
 sellBtn.TextSize = 14
@@ -542,7 +691,7 @@ applyButtonStyle(sellBtn)
 local toiletBtn = Instance.new("TextButton")
 toiletBtn.Parent = scrollFrame
 toiletBtn.Size = UDim2.new(1, -10, 0, 36)
-toiletBtn.Position = UDim2.new(0, 4, 0, 88)
+toiletBtn.Position = UDim2.new(0, 4, 0, 131)
 toiletBtn.Text = "Toilet : ON"
 toiletBtn.BackgroundColor3 = Color3.fromRGB(38, 55, 38)
 toiletBtn.TextSize = 14
@@ -552,7 +701,7 @@ applyButtonStyle(toiletBtn)
 local wsupBtn = Instance.new("TextButton")
 wsupBtn.Parent = scrollFrame
 wsupBtn.Size = UDim2.new(1, -10, 0, 36)
-wsupBtn.Position = UDim2.new(0, 4, 0, 131)
+wsupBtn.Position = UDim2.new(0, 4, 0, 174)
 wsupBtn.Text = "Wsup : ON"
 wsupBtn.BackgroundColor3 = Color3.fromRGB(38, 55, 38)
 wsupBtn.TextSize = 14
@@ -562,7 +711,7 @@ applyButtonStyle(wsupBtn)
 local infJumpBtn = Instance.new("TextButton")
 infJumpBtn.Parent = scrollFrame
 infJumpBtn.Size = UDim2.new(1, -10, 0, 36)
-infJumpBtn.Position = UDim2.new(0, 4, 0, 174)
+infJumpBtn.Position = UDim2.new(0, 4, 0, 217)
 infJumpBtn.Text = "Inf Jump : ON"
 infJumpBtn.BackgroundColor3 = Color3.fromRGB(38, 55, 38)
 infJumpBtn.TextSize = 14
@@ -572,12 +721,32 @@ applyButtonStyle(infJumpBtn)
 local nccamBtn = Instance.new("TextButton")
 nccamBtn.Parent = scrollFrame
 nccamBtn.Size = UDim2.new(1, -10, 0, 36)
-nccamBtn.Position = UDim2.new(0, 4, 0, 217)
+nccamBtn.Position = UDim2.new(0, 4, 0, 260)
 nccamBtn.Text = "nccam : ON"
 nccamBtn.BackgroundColor3 = Color3.fromRGB(38, 55, 38)
 nccamBtn.TextSize = 14
 nccamBtn.ZIndex = 52
 applyButtonStyle(nccamBtn)
+
+local autoPositionBtn = Instance.new("TextButton")
+autoPositionBtn.Parent = scrollFrame
+autoPositionBtn.Size = UDim2.new(1, -10, 0, 36)
+autoPositionBtn.Position = UDim2.new(0, 4, 0, 303)
+autoPositionBtn.Text = "Auto Position : ON"
+autoPositionBtn.BackgroundColor3 = Color3.fromRGB(38, 55, 38)
+autoPositionBtn.TextSize = 14
+autoPositionBtn.ZIndex = 52
+applyButtonStyle(autoPositionBtn)
+
+local autoPackBtn = Instance.new("TextButton")
+autoPackBtn.Parent = scrollFrame
+autoPackBtn.Size = UDim2.new(1, -10, 0, 36)
+autoPackBtn.Position = UDim2.new(0, 4, 0, 346)
+autoPackBtn.Text = "AutoPack : OFF"
+autoPackBtn.BackgroundColor3 = Color3.fromRGB(46, 46, 46)
+autoPackBtn.TextSize = 14
+autoPackBtn.ZIndex = 52
+applyButtonStyle(autoPackBtn)
 
 local systemMessage = Instance.new("Frame")
 systemMessage.Parent = gui
@@ -641,7 +810,7 @@ task.delay(4, function()
 	tweenOut:Play()
 end)
 
-local function SetAutoDig(Value)
+local function SetAutoDig(Value, skipSave)
 	autoDigEnabled = Value
 	autoDigLoopId += 1
 
@@ -659,7 +828,7 @@ local function SetAutoDig(Value)
 				local Root = Character and Character:FindFirstChild("HumanoidRootPart")
 
 				if Root then
-					local ForwardPosition = Root.Position + Root.CFrame.LookVector * 5
+					local ForwardPosition = Root.Position + Root.CFrame.LookVector * 5 + Vector3.new(0, 2, 0)
 
 					DigEvent:FireServer(
 						ForwardPosition,
@@ -671,14 +840,177 @@ local function SetAutoDig(Value)
 			end
 		end)
 	end
+
+	if not skipSave then
+		saveSettings()
+	end
 end
 
-autoDigBtn.MouseButton1Click:Connect(function()
-	SetAutoDig(not autoDigEnabled)
-end)
+local function SetAutoPosition(Value, skipSave)
+	autoPositionEnabled = Value
+	autoPositionLoopId += 1
 
-toiletBtn.MouseButton1Click:Connect(function()
-	autoToiletEnabled = not autoToiletEnabled
+	autoPositionBtn.Text = autoPositionEnabled and "Auto Position : ON" or "Auto Position : OFF"
+	autoPositionBtn.BackgroundColor3 = autoPositionEnabled
+		and Color3.fromRGB(38, 55, 38)
+		or Color3.fromRGB(46, 46, 46)
+
+	if autoPositionEnabled then
+		local CurrentLoopId = autoPositionLoopId
+
+		task.spawn(function()
+			local missingSince = nil
+			local notificationSent = false
+
+			while autoPositionEnabled and autoPositionLoopId == CurrentLoopId and gui.Parent do
+				local detectedMap, targetPosition = getTargetMap()
+				local mapDetected = detectedMap ~= nil
+
+				if mapDetected then
+					missingSince = nil
+
+					if not notificationSent then
+						notificationSent = true
+
+						pcall(function()
+							StarterGui:SetCore("SendNotification", {
+								Title = "Cake Mountain",
+								Text = "Target Map Detected!",
+								Duration = 5
+							})
+						end)
+
+						task.wait(5)
+
+						if autoPositionEnabled and autoPositionLoopId == CurrentLoopId and getTargetMap() == detectedMap then
+							for index = 1, 3 do
+								if not autoPositionEnabled or autoPositionLoopId ~= CurrentLoopId or getTargetMap() ~= detectedMap then
+									break
+								end
+
+								local character = player.Character
+								local rootPart = character and character:FindFirstChild("HumanoidRootPart")
+
+								if rootPart then
+									rootPart.CFrame = CFrame.new(targetPosition)
+								end
+
+								if index < 3 then
+									task.wait(0.5)
+								end
+							end
+
+							local character = player.Character
+							local rootPart = character and character:FindFirstChild("HumanoidRootPart")
+
+							if rootPart and autoPositionEnabled and autoPositionLoopId == CurrentLoopId then
+								local targetCFrame = rootPart.CFrame * CFrame.Angles(0, -math.rad(100), 0)
+								local endTime = os.clock() + 5
+
+								while os.clock() < endTime do
+									if not autoPositionEnabled or autoPositionLoopId ~= CurrentLoopId then
+										break
+									end
+
+									rootPart = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+									if rootPart then
+										rootPart.CFrame = targetCFrame
+									end
+
+									task.wait(0.1)
+								end
+							end
+						end
+					end
+				else
+					notificationSent = false
+					if not missingSince then
+						missingSince = os.clock()
+					elseif os.clock() - missingSince >= 3 then
+						rejoinAutoPosition()
+						break
+					end
+				end
+
+				task.wait(0.5)
+			end
+		end)
+	end
+
+	if not skipSave then
+		saveSettings()
+	end
+end
+
+local function SetAutoPack(Value, skipSave, startDelay)
+	autoPackEnabled = Value
+	autoPackLoopId += 1
+
+	autoPackBtn.Text = autoPackEnabled and "AutoPack : ON" or "AutoPack : OFF"
+	autoPackBtn.BackgroundColor3 = autoPackEnabled
+		and Color3.fromRGB(38, 55, 38)
+		or Color3.fromRGB(46, 46, 46)
+
+	if autoPackEnabled then
+		local CurrentLoopId = autoPackLoopId
+		local delaySeconds = startDelay or 0
+
+		task.spawn(function()
+			if delaySeconds > 0 then
+				task.wait(delaySeconds)
+			end
+
+			while autoPackEnabled and autoPackLoopId == CurrentLoopId and gui.Parent do
+				local camera = workspace.CurrentCamera
+				if camera then
+					local viewport = camera.ViewportSize
+					local x = viewport.X * 0.96
+					local y = viewport.Y * 0.528
+					local position = Vector2.new(x, y)
+
+					local success = pcall(function()
+						VirtualInputManager:SendTouchEvent(
+							1,
+							Enum.UserInputState.Begin,
+							position
+						)
+					end)
+
+					if not success then
+						pcall(function()
+							VirtualInputManager:SendMouseButtonEvent(x, y, 0, true, game, 0)
+						end)
+
+						task.wait(0.05)
+
+						pcall(function()
+							VirtualInputManager:SendMouseButtonEvent(x, y, 0, false, game, 0)
+						end)
+					else
+						task.wait(0.05)
+
+						pcall(function()
+							VirtualInputManager:SendTouchEvent(
+								1,
+								Enum.UserInputState.End,
+								position
+							)
+						end)
+					end
+				end
+
+				task.wait(0.2)
+			end
+		end)
+	end
+
+	if not skipSave then
+		saveSettings()
+	end
+end
+
+local function SetToilet(Value, skipSave)
+	autoToiletEnabled = Value
 	if not autoToiletEnabled then
 		toiletReturnCFrame = nil
 		toiletReturnId += 1
@@ -693,10 +1025,14 @@ toiletBtn.MouseButton1Click:Connect(function()
 	toiletBtn.BackgroundColor3 = autoToiletEnabled
 		and Color3.fromRGB(38, 55, 38)
 		or Color3.fromRGB(46, 46, 46)
-end)
 
-sellBtn.MouseButton1Click:Connect(function()
-	autoSellEnabled = not autoSellEnabled
+	if not skipSave then
+		saveSettings()
+	end
+end
+
+local function SetSell(Value, skipSave)
+	autoSellEnabled = Value
 	if not autoSellEnabled then
 		sellCycleActive = false
 		sellReturnCFrame = nil
@@ -710,26 +1046,38 @@ sellBtn.MouseButton1Click:Connect(function()
 	sellBtn.BackgroundColor3 = autoSellEnabled
 		and Color3.fromRGB(38, 55, 38)
 		or Color3.fromRGB(46, 46, 46)
-end)
 
-wsupBtn.MouseButton1Click:Connect(function()
-	wsupEnabled = not wsupEnabled
+	if not skipSave then
+		saveSettings()
+	end
+end
+
+local function SetWsup(Value, skipSave)
+	wsupEnabled = Value
 	wsupBtn.Text = wsupEnabled and "Wsup : ON" or "Wsup : OFF"
 	wsupBtn.BackgroundColor3 = wsupEnabled
 		and Color3.fromRGB(38, 55, 38)
 		or Color3.fromRGB(46, 46, 46)
-end)
 
-infJumpBtn.MouseButton1Click:Connect(function()
-	infJumpEnabled = not infJumpEnabled
+	if not skipSave then
+		saveSettings()
+	end
+end
+
+local function SetInfJump(Value, skipSave)
+	infJumpEnabled = Value
 	infJumpBtn.Text = infJumpEnabled and "Inf Jump : ON" or "Inf Jump : OFF"
 	infJumpBtn.BackgroundColor3 = infJumpEnabled
 		and Color3.fromRGB(38, 55, 38)
 		or Color3.fromRGB(46, 46, 46)
-end)
 
-nccamBtn.MouseButton1Click:Connect(function()
-	nccamEnabled = not nccamEnabled
+	if not skipSave then
+		saveSettings()
+	end
+end
+
+local function SetNccam(Value, skipSave)
+	nccamEnabled = Value
 	nccamBtn.Text = nccamEnabled and "nccam : ON" or "nccam : OFF"
 	nccamBtn.BackgroundColor3 = nccamEnabled
 		and Color3.fromRGB(38, 55, 38)
@@ -743,6 +1091,89 @@ nccamBtn.MouseButton1Click:Connect(function()
 	else
 		player.DevCameraOcclusionMode = originalOcclusionMode
 	end
+
+	if not skipSave then
+		saveSettings()
+	end
+end
+
+local function syncAutoFarmButtonState()
+	local allOn = autoDigEnabled
+		and autoSellEnabled
+		and autoToiletEnabled
+		and wsupEnabled
+		and infJumpEnabled
+		and nccamEnabled
+		and autoPositionEnabled
+		and autoPackEnabled
+
+	autoFarmEnabled = allOn
+	autoFarmBtn.Text = autoFarmEnabled and "AutoFarm : ON" or "AutoFarm : OFF"
+	autoFarmBtn.BackgroundColor3 = autoFarmEnabled
+		and Color3.fromRGB(38, 55, 38)
+		or Color3.fromRGB(46, 46, 46)
+end
+
+local function SetAutoFarm(Value)
+	autoFarmEnabled = Value
+	autoFarmBtn.Text = autoFarmEnabled and "AutoFarm : ON" or "AutoFarm : OFF"
+	autoFarmBtn.BackgroundColor3 = autoFarmEnabled
+		and Color3.fromRGB(38, 55, 38)
+		or Color3.fromRGB(46, 46, 46)
+
+	SetAutoDig(Value, true)
+	SetSell(Value, true)
+	SetToilet(Value, true)
+	SetWsup(Value, true)
+	SetInfJump(Value, true)
+	SetNccam(Value, true)
+	SetAutoPosition(Value, true)
+	SetAutoPack(Value, true, Value and 5 or 0)
+	saveSettings()
+end
+
+autoFarmBtn.MouseButton1Click:Connect(function()
+	SetAutoFarm(not autoFarmEnabled)
+end)
+
+autoDigBtn.MouseButton1Click:Connect(function()
+	SetAutoDig(not autoDigEnabled)
+	syncAutoFarmButtonState()
+end)
+
+toiletBtn.MouseButton1Click:Connect(function()
+	SetToilet(not autoToiletEnabled)
+	syncAutoFarmButtonState()
+end)
+
+sellBtn.MouseButton1Click:Connect(function()
+	SetSell(not autoSellEnabled)
+	syncAutoFarmButtonState()
+end)
+
+wsupBtn.MouseButton1Click:Connect(function()
+	SetWsup(not wsupEnabled)
+	syncAutoFarmButtonState()
+end)
+
+infJumpBtn.MouseButton1Click:Connect(function()
+	SetInfJump(not infJumpEnabled)
+	syncAutoFarmButtonState()
+end)
+
+nccamBtn.MouseButton1Click:Connect(function()
+	SetNccam(not nccamEnabled)
+	syncAutoFarmButtonState()
+end)
+
+autoPositionBtn.MouseButton1Click:Connect(function()
+	SetAutoPosition(not autoPositionEnabled)
+	syncAutoFarmButtonState()
+end)
+
+autoPackBtn.MouseButton1Click:Connect(function()
+	SetAutoPack(not autoPackEnabled)
+	syncAutoFarmButtonState()
 end)
 
 openBtn.MouseButton1Click:Connect(function()
@@ -782,11 +1213,29 @@ task.spawn(function()
 	end
 end)
 
-if nccamEnabled then
-	if player.DevCameraOcclusionMode ~= Enum.DevCameraOcclusionMode.Invisicam then
-		originalOcclusionMode = player.DevCameraOcclusionMode
-	end
-	player.DevCameraOcclusionMode = Enum.DevCameraOcclusionMode.Invisicam
-end
+local savedSettings = loadSettings()
 
-SetAutoDig(true)
+if savedSettings then
+	SetAutoDig(getSavedBool(savedSettings, "autoDig", true), true)
+	SetSell(getSavedBool(savedSettings, "autoSell", true), true)
+	SetToilet(getSavedBool(savedSettings, "autoToilet", true), true)
+	SetWsup(getSavedBool(savedSettings, "wsup", true), true)
+	SetInfJump(getSavedBool(savedSettings, "infJump", true), true)
+	SetNccam(getSavedBool(savedSettings, "nccam", true), true)
+	SetAutoPosition(getSavedBool(savedSettings, "autoPosition", true), true)
+	SetAutoPack(getSavedBool(savedSettings, "autoPack", false), true, 5)
+	syncAutoFarmButtonState()
+else
+	if nccamEnabled then
+		if player.DevCameraOcclusionMode ~= Enum.DevCameraOcclusionMode.Invisicam then
+			originalOcclusionMode = player.DevCameraOcclusionMode
+		end
+		player.DevCameraOcclusionMode = Enum.DevCameraOcclusionMode.Invisicam
+	end
+
+	SetAutoDig(true, true)
+	SetAutoPosition(true, true)
+	SetAutoPack(false, true, 5)
+	syncAutoFarmButtonState()
+	saveSettings()
+end
