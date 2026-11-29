@@ -62,7 +62,7 @@ local SELL_TARGET_RADIUS = 5
 local postSellBusy = false
 local postSellLastClick = 0
 
-local TargetMaps = {
+local DefaultTargetMaps = {
 ["wedding cake"] = Vector3.new(245, 540, 63),
 ["winter snow cake"] = Vector3.new(138, 396, 1),
 ["honey pancakes"] = Vector3.new(-25, 252, -26),
@@ -72,6 +72,22 @@ local TargetMaps = {
 ["matcha"] = Vector3.new(251, 500, -29),
 ["strawberry cream"] = Vector3.new(24, 396, -5)
 }
+
+local User10653023409TargetMaps = {
+["ハニーパンケーキ"] = Vector3.new(40, 251, 15),
+["ティラミス"] = Vector3.new(153, 259, 108),
+["レモンタルト"] = Vector3.new(41, 179, -30),
+["いちご生クリーム"] = Vector3.new(79, 395, 13),
+["ウィンタースノーケーキ"] = Vector3.new(166, 395, 44),
+["ブルーベリーチーズケーキ"] = Vector3.new(7, 199, -43)
+}
+
+local TargetMaps = DefaultTargetMaps
+if player.UserId == 10653023409 then
+TargetMaps = User10653023409TargetMaps
+elseif player.UserId == 10697324672 then
+TargetMaps = DefaultTargetMaps
+end
 
 local function canUseFileIO()
 return typeof(writefile) == "function" and typeof(readfile) == "function" and typeof(isfile) == "function"
@@ -177,7 +193,8 @@ text = string.gsub(text, "^%s*(.-)%s*$", "%1")
 text = string.gsub(text, " cake$", "")
 
 for mapName, targetPosition in pairs(TargetMaps) do
-local normalizedName = string.gsub(mapName, " cake$", "")
+local normalizedName = string.lower(mapName)
+normalizedName = string.gsub(normalizedName, " cake$", "")
 if text == normalizedName then
 return mapName, targetPosition
 end
