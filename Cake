@@ -1172,9 +1172,6 @@ local function syncAutoFarmButtonState()
 local allOn = autoDigEnabled
 and autoSellEnabled
 and autoToiletEnabled
-and wsupEnabled
-and infJumpEnabled
-and nccamEnabled
 and autoPositionEnabled
 and autoPackEnabled
 
@@ -1195,9 +1192,6 @@ or Color3.fromRGB(46, 46, 46)
 SetAutoDig(Value, true)
 SetSell(Value, true)
 SetToilet(Value, true)
-SetWsup(Value, true)
-SetInfJump(Value, true)
-SetNccam(Value, true)
 SetAutoPosition(Value, true)
 SetAutoPack(Value, true, Value and 7 or 0)
 saveSettings()
