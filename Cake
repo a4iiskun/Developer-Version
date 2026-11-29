@@ -386,23 +386,44 @@ toiletSitPropConnection = nil
 end
 end
 
+local function forceUnsitAndTeleport(targetCFrame)
+local endClock = os.clock() + 1
+
+while os.clock() < endClock do
+local currentChar = player.Character
+local currentHum = currentChar and currentChar:FindFirstChildOfClass("Humanoid")
+local currentRoot = currentChar and currentChar:FindFirstChild("HumanoidRootPart")
+
+if currentHum then
+pcall(function()
+currentHum.Sit = false
+if currentHum:GetState() == Enum.HumanoidStateType.Seated then
+currentHum:ChangeState(Enum.HumanoidStateType.GettingUp)
+end
+end)
+end
+
+if currentChar and currentChar.Parent and currentRoot and currentRoot.Parent then
+currentRoot.AssemblyLinearVelocity = Vector3.zero
+currentRoot.AssemblyAngularVelocity = Vector3.zero
+currentRoot.CFrame = targetCFrame
+end
+
+task.wait()
+end
+end
+
 local function returnFromToiletPosition(expectedId)
 if not autoToiletEnabled then return end
-if toiletReturnId ~= expectedId or not toiletReturnCFrame then return end
+if expectedId and toiletReturnId ~= expectedId then return end
+if not toiletReturnCFrame then return end
 
 clearToiletSitConnection()
 
 local targetCFrame = toiletReturnCFrame
 toiletReturnCFrame = nil
 
-local currentChar = player.Character
-local currentRoot = currentChar and currentChar:FindFirstChild("HumanoidRootPart")
-if currentChar and currentChar.Parent and currentRoot and currentRoot.Parent then
-for i = 1, 3 do
-currentRoot.CFrame = targetCFrame
-task.wait()
-end
-end
+forceUnsitAndTeleport(targetCFrame)
 end
 
 local function scheduleToiletReturn(expectedId)
@@ -471,14 +492,7 @@ sellAllReturnConnection:Disconnect()
 sellAllReturnConnection = nil
 end
 
-local currentChar = player.Character
-local currentRoot = currentChar and currentChar:FindFirstChild("HumanoidRootPart")
-if currentChar and currentChar.Parent and currentRoot and currentRoot.Parent then
-for i = 1, 3 do
-currentRoot.CFrame = targetCFrame
-task.wait()
-end
-end
+forceUnsitAndTeleport(targetCFrame)
 end
 
 local function isInSellRange()
@@ -566,11 +580,10 @@ end
 task.wait(0.15)
 end
 if sellReturnId == expectedId then
-if clickedOnce and sellReturnCFrame then
+if sellReturnCFrame then
 returnFromSellPosition(expectedId)
 else
 sellCycleActive = false
-sellReturnCFrame = nil
 end
 end
 end
@@ -588,16 +601,15 @@ local root = char and char:FindFirstChild("HumanoidRootPart")
 if char and char.Parent and root and root.Parent then
 toiletReturnId += 1
 local currentId = toiletReturnId
-task.defer(function()
-if not autoToiletEnabled or toiletReturnId ~= currentId or toiletReturnCFrame then return end
-local activeChar = player.Character
-local activeRoot = activeChar and activeChar:FindFirstChild("HumanoidRootPart")
-if activeChar and activeChar.Parent and activeRoot and activeRoot.Parent then
-toiletReturnCFrame = activeRoot.CFrame
+toiletReturnCFrame = root.CFrame
 bindToiletSitReturn(currentId)
-end
+task.defer(function()
+if not autoToiletEnabled or toiletReturnId ~= currentId or not toiletReturnCFrame then return end
 WarpEvent:FireServer("toilet")
 triggerVisibleFlushPrompts()
+task.delay(4, function()
+returnFromToiletPosition(currentId)
+end)
 end)
 end
 break
@@ -656,7 +668,9 @@ end
 
 if SellAllEvent:IsA("RemoteEvent") then
 sellAllReturnConnection = SellAllEvent.OnClientEvent:Connect(function()
+task.delay(0.15, function()
 returnFromSellPosition(currentId)
+end)
 end)
 end
 end
@@ -688,6 +702,7 @@ local method = getnamecallmethod()
 if self == SellAllEvent and (method == "FireServer" or method == "InvokeServer") and sellReturnCFrame then
 local currentId = sellReturnId
 task.defer(function()
+task.wait(0.15)
 returnFromSellPosition(currentId)
 end)
 end
@@ -1156,6 +1171,11 @@ task.wait(delaySeconds)
 if not autoPackEnabled or autoPackLoopId ~= CurrentLoopId or not gui.Parent then
 releasePackKey()
 return
+end
+local character = player.Character
+local rootPart = character and character:FindFirstChild("HumanoidRootPart")
+if character and character.Parent and rootPart and rootPart.Parent then
+autoPackOriginPos = rootPart.Position
 end
 end
 
