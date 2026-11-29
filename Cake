@@ -861,16 +861,38 @@ local function SetAutoPosition(Value, skipSave)
 		task.spawn(function()
 			local missingSince = nil
 			local notificationSent = false
+			local activeMapName = nil
+			local lastCheckClock = os.clock()
 
 			while autoPositionEnabled and autoPositionLoopId == CurrentLoopId and gui.Parent do
 				local detectedMap, targetPosition = getTargetMap()
+				local nowClock = os.clock()
+
+				if nowClock - lastCheckClock >= 60 then
+					lastCheckClock = nowClock
+					if detectedMap ~= nil then
+						if detectedMap ~= activeMapName then
+							activeMapName = detectedMap
+							notificationSent = false
+							missingSince = nil
+						end
+					else
+						rejoinAutoPosition()
+						break
+					end
+				end
+
 				local mapDetected = detectedMap ~= nil
 
 				if mapDetected then
 					missingSince = nil
+					if activeMapName == nil then
+						activeMapName = detectedMap
+					end
 
 					if not notificationSent then
 						notificationSent = true
+						activeMapName = detectedMap
 
 						pcall(function()
 							StarterGui:SetCore("SendNotification", {
@@ -924,6 +946,7 @@ local function SetAutoPosition(Value, skipSave)
 					end
 				else
 					notificationSent = false
+					activeMapName = nil
 					if not missingSince then
 						missingSince = os.clock()
 					elseif os.clock() - missingSince >= 3 then
