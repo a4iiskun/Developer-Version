@@ -54,6 +54,7 @@ local sellReturnCFrame = nil
 local sellReturnId = 0
 local sellAllReturnConnection = nil
 local sellCycleActive = false
+local lastSellTriggerClock = 0
 local promptOriginalDurations = {}
 local flushProcessing = {}
 local flushVisiblePrompts = {}
@@ -61,6 +62,7 @@ local SELL_TARGET_POSITION = Vector3.new(674, 2, -23)
 local SELL_TARGET_RADIUS = 5
 local postSellBusy = false
 local postSellLastClick = 0
+local cakeCheckLoopId = 0
 
 local DefaultTargetMaps = {
 ["wedding cake"] = Vector3.new(245, 540, 63),
@@ -93,6 +95,15 @@ if player.UserId == 10653023409 then
 TargetMaps = User10653023409TargetMaps
 elseif player.UserId == 10697324672 then
 TargetMaps = DefaultTargetMaps
+end
+
+local function getActiveTargetMaps()
+if player.UserId == 10653023409 then
+return User10653023409TargetMaps
+elseif player.UserId == 10697324672 then
+return DefaultTargetMaps
+end
+return TargetMaps or DefaultTargetMaps
 end
 
 local function canUseFileIO()
@@ -215,6 +226,40 @@ end
 end
 
 return nil, nil
+end
+
+local function isCurrentCakeInList()
+local activeMaps = getActiveTargetMaps()
+
+for _, object in ipairs(playerGui:GetDescendants()) do
+if object:IsA("TextLabel") or object:IsA("TextButton") or object:IsA("TextBox") then
+if object.Visible then
+local isVisible = true
+local parentObject = object.Parent
+
+while parentObject and parentObject ~= playerGui do
+if parentObject:IsA("GuiObject") and not parentObject.Visible then
+isVisible = false
+break
+end
+parentObject = parentObject.Parent
+end
+
+if isVisible then
+local normalizedText = normalizeMapName(object.Text)
+if normalizedText ~= "" then
+for mapName in pairs(activeMaps) do
+if normalizedText == normalizeMapName(mapName) then
+return true, mapName
+end
+end
+end
+end
+end
+end
+end
+
+return false, nil
 end
 
 local function applyPromptDuration(prompt)
@@ -411,7 +456,10 @@ end
 
 local function returnFromSellPosition(expectedId)
 if expectedId and sellReturnId ~= expectedId then return end
-if not sellReturnCFrame then return end
+if not sellReturnCFrame then
+sellCycleActive = false
+return
+end
 
 local targetCFrame = sellReturnCFrame
 sellReturnCFrame = nil
@@ -498,22 +546,32 @@ end
 end
 
 local function runPostWarpSellLoop(expectedId)
-task.wait(1)
+task.wait(0.8)
 local startClock = os.clock()
+local clickedOnce = false
 while autoSellEnabled and sellCycleActive and sellReturnId == expectedId and os.clock() - startClock < 10 do
-if isInSellRange() and not postSellBusy and os.clock() - postSellLastClick >= 0.8 then
+if isInSellRange() and not postSellBusy and os.clock() - postSellLastClick >= 0.6 then
 local success, button = pcall(findSellGuiButton)
 if success and button then
 postSellBusy = true
 postSellLastClick = os.clock()
+clickedOnce = true
 pcall(function()
 clickSellGuiButton(button)
 end)
-task.wait(0.3)
+task.wait(0.25)
 postSellBusy = false
 end
 end
 task.wait(0.15)
+end
+if sellReturnId == expectedId then
+if clickedOnce and sellReturnCFrame then
+returnFromSellPosition(expectedId)
+else
+sellCycleActive = false
+sellReturnCFrame = nil
+end
 end
 end
 
@@ -564,14 +622,30 @@ checkTooFullPayload(...)
 end)
 
 local function triggerAutoSell()
-if not autoSellEnabled or sellCycleActive then return end
+if not autoSellEnabled then return end
+local now = os.clock()
+if sellCycleActive then
+if now - lastSellTriggerClock < 1.2 then
+return
+end
+sellCycleActive = false
+sellReturnCFrame = nil
+if sellAllReturnConnection then
+sellAllReturnConnection:Disconnect()
+sellAllReturnConnection = nil
+end
+end
+
 sellCycleActive = true
+lastSellTriggerClock = now
 
 local currentId = sellReturnId
 local char = player.Character
 local root = char and char:FindFirstChild("HumanoidRootPart")
 if char and char.Parent and root and root.Parent then
+if not sellReturnCFrame then
 sellReturnCFrame = root.CFrame
+end
 sellReturnId += 1
 currentId = sellReturnId
 
@@ -588,10 +662,14 @@ end
 end
 
 task.defer(function()
+if not autoSellEnabled or sellReturnId ~= currentId then return end
 WarpEvent:FireServer("sell")
 task.spawn(function()
 for i = 1, 3 do
+if not autoSellEnabled or sellReturnId ~= currentId then break end
+pcall(function()
 DisplayEvent:InvokeServer("value")
+end)
 if i < 3 then
 task.wait(0.1)
 end
@@ -690,7 +768,7 @@ local title = Instance.new("TextLabel")
 title.Parent = frame
 title.Size = UDim2.new(1, 0, 0, 42)
 title.BackgroundTransparency = 1
-title.Text = "Blox Loot"
+title.Text = "Baka Pote🥰"
 title.TextColor3 = Color3.fromRGB(255, 255, 255)
 title.TextSize = 18
 title.Font = Enum.Font.GothamBold
@@ -1316,6 +1394,17 @@ end
 end
 end
 task.wait()
+end
+end)
+
+cakeCheckLoopId += 1
+local currentCakeCheckId = cakeCheckLoopId
+task.spawn(function()
+while cakeCheckLoopId == currentCakeCheckId and gui.Parent do
+pcall(function()
+isCurrentCakeInList()
+end)
+task.wait(1)
 end
 end)
 
