@@ -1,3 +1,8 @@
+local TARGET_GAME_ID = 5677613211
+if game.GameId ~= TARGET_GAME_ID then
+return
+end
+
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
