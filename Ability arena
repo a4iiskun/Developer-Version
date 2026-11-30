@@ -61,6 +61,10 @@ local espActive = false
 local selectedPlayersESP = {}
 local allPlayerOn = false
 
+local jumpMoveEnabled = true
+local originalJumpAnchorPoint = nil
+local originalJumpPosition = nil
+
 local function applyButtonStyle(button)
     button.BorderSizePixel = 0
     button.AutoButtonColor = false
@@ -87,18 +91,18 @@ gui.DisplayOrder = 999
 
 local openBtn = Instance.new("TextButton")
 openBtn.Parent = gui
-openBtn.Size = UDim2.new(0, 75, 0, 32)
-openBtn.Position = UDim2.new(0, 10, 0, 50)
+openBtn.Size = UDim2.new(0, 46, 0, 22)
+openBtn.Position = UDim2.new(0, 8, 0, 50)
 openBtn.Text = "OPEN"
 openBtn.BackgroundColor3 = Color3.fromRGB(42, 42, 42)
 openBtn.ZIndex = 50
-openBtn.TextSize = 14
+openBtn.TextSize = 11
 applyButtonStyle(openBtn)
 
 local frame = Instance.new("Frame")
 frame.Parent = gui
-frame.Size = UDim2.new(0, 240, 0, 225)
-frame.Position = UDim2.new(0, 95, 0, 50)
+frame.Size = UDim2.new(0, 148, 0, 146)
+frame.Position = UDim2.new(0, 60, 0, 50)
 frame.BackgroundColor3 = Color3.fromRGB(32, 32, 32)
 frame.Active = true
 frame.Draggable = true
@@ -116,69 +120,79 @@ fStroke.Parent = frame
 
 local title = Instance.new("TextLabel")
 title.Parent = frame
-title.Size = UDim2.new(1, 0, 0, 42)
+title.Size = UDim2.new(1, 0, 0, 24)
 title.BackgroundTransparency = 1
 title.Text = "Anchor Zoom"
 title.TextColor3 = Color3.fromRGB(255, 255, 255)
-title.TextSize = 18
+title.TextSize = 12
 title.Font = Enum.Font.GothamBold
 title.ZIndex = 51
 
 local scrollFrame = Instance.new("ScrollingFrame")
 scrollFrame.Parent = frame
-scrollFrame.Size = UDim2.new(1, -12, 0, 171)
-scrollFrame.Position = UDim2.new(0, 6, 0, 46)
+scrollFrame.Size = UDim2.new(1, -8, 0, 116)
+scrollFrame.Position = UDim2.new(0, 4, 0, 26)
 scrollFrame.BackgroundTransparency = 1
 scrollFrame.BorderSizePixel = 0
-scrollFrame.ScrollBarThickness = 4
+scrollFrame.ScrollBarThickness = 2
 scrollFrame.ScrollBarImageColor3 = Color3.fromRGB(90, 90, 90)
-scrollFrame.CanvasSize = UDim2.new(0, 0, 0, 180)
+scrollFrame.CanvasSize = UDim2.new(0, 0, 0, 139)
 scrollFrame.ZIndex = 51
 
 local zoomBtn = Instance.new("TextButton")
 zoomBtn.Parent = scrollFrame
-zoomBtn.Size = UDim2.new(1, -10, 0, 36)
-zoomBtn.Position = UDim2.new(0, 4, 0, 2)
+zoomBtn.Size = UDim2.new(1, -6, 0, 24)
+zoomBtn.Position = UDim2.new(0, 2, 0, 2)
 zoomBtn.Text = "Anchor Zoom : OFF"
 zoomBtn.BackgroundColor3 = Color3.fromRGB(46, 46, 46)
-zoomBtn.TextSize = 14
+zoomBtn.TextSize = 10
 zoomBtn.ZIndex = 52
 applyButtonStyle(zoomBtn)
 
 local ragdollBtn = Instance.new("TextButton")
 ragdollBtn.Parent = scrollFrame
-ragdollBtn.Size = UDim2.new(1, -10, 0, 36)
-ragdollBtn.Position = UDim2.new(0, 4, 0, 44)
+ragdollBtn.Size = UDim2.new(1, -6, 0, 24)
+ragdollBtn.Position = UDim2.new(0, 2, 0, 29)
 ragdollBtn.Text = "Anti Ragdoll : ON"
 ragdollBtn.BackgroundColor3 = Color3.fromRGB(38, 55, 38)
-ragdollBtn.TextSize = 14
+ragdollBtn.TextSize = 10
 ragdollBtn.ZIndex = 52
 applyButtonStyle(ragdollBtn)
 
 local infJumpBtn = Instance.new("TextButton")
 infJumpBtn.Parent = scrollFrame
-infJumpBtn.Size = UDim2.new(1, -10, 0, 36)
-infJumpBtn.Position = UDim2.new(0, 4, 0, 86)
+infJumpBtn.Size = UDim2.new(1, -6, 0, 24)
+infJumpBtn.Position = UDim2.new(0, 2, 0, 56)
 infJumpBtn.Text = "Inf Jump : ON"
 infJumpBtn.BackgroundColor3 = Color3.fromRGB(38, 55, 38)
-infJumpBtn.TextSize = 14
+infJumpBtn.TextSize = 10
 infJumpBtn.ZIndex = 52
 applyButtonStyle(infJumpBtn)
 
 local espBtn = Instance.new("TextButton")
 espBtn.Parent = scrollFrame
-espBtn.Size = UDim2.new(1, -10, 0, 36)
-espBtn.Position = UDim2.new(0, 4, 0, 128)
+espBtn.Size = UDim2.new(1, -6, 0, 24)
+espBtn.Position = UDim2.new(0, 2, 0, 83)
 espBtn.Text = "ESP : OFF"
 espBtn.BackgroundColor3 = Color3.fromRGB(46, 46, 46)
-espBtn.TextSize = 14
+espBtn.TextSize = 10
 espBtn.ZIndex = 52
 applyButtonStyle(espBtn)
 
+local jumpMoveBtn = Instance.new("TextButton")
+jumpMoveBtn.Parent = scrollFrame
+jumpMoveBtn.Size = UDim2.new(1, -6, 0, 24)
+jumpMoveBtn.Position = UDim2.new(0, 2, 0, 110)
+jumpMoveBtn.Text = "Jump Move : ON"
+jumpMoveBtn.BackgroundColor3 = Color3.fromRGB(38, 55, 38)
+jumpMoveBtn.TextSize = 10
+jumpMoveBtn.ZIndex = 52
+applyButtonStyle(jumpMoveBtn)
+
 local espListGui = Instance.new("Frame")
 espListGui.Parent = gui
-espListGui.Size = UDim2.new(0, 120, 0, 72)
-espListGui.Position = UDim2.new(0, 345, 0, 50)
+espListGui.Size = UDim2.new(0, 100, 0, 64)
+espListGui.Position = UDim2.new(0, 214, 0, 50)
 espListGui.BackgroundColor3 = Color3.fromRGB(32, 32, 32)
 espListGui.Visible = false
 espListGui.Active = true
@@ -212,8 +226,61 @@ espLayout.SortOrder = Enum.SortOrder.LayoutOrder
 
 connect(espLayout:GetPropertyChangedSignal("AbsoluteContentSize"), function()
     espListFrame.CanvasSize = UDim2.new(0, 0, 0, espLayout.AbsoluteContentSize.Y)
-    espListGui.Size = UDim2.new(0, 120, 0, math.min(espLayout.AbsoluteContentSize.Y + 6, 120))
+    espListGui.Size = UDim2.new(0, 100, 0, math.min(espLayout.AbsoluteContentSize.Y + 6, 110))
 end)
+
+local function getJumpButton()
+    local touchGui = playerGui:FindFirstChild("TouchGui")
+    if not touchGui then return nil end
+
+    local touchControlFrame = touchGui:FindFirstChild("TouchControlFrame")
+    if not touchControlFrame then return nil end
+
+    return touchControlFrame:FindFirstChild("JumpButton")
+end
+
+local function applyJumpButtonState(enabled)
+    local jumpButton = getJumpButton()
+    if not jumpButton then return end
+
+    if enabled then
+        if originalJumpAnchorPoint == nil then
+            originalJumpAnchorPoint = jumpButton.AnchorPoint
+        end
+        if originalJumpPosition == nil then
+            originalJumpPosition = jumpButton.Position
+        end
+        jumpButton.AnchorPoint = Vector2.new(0.5, 0.5)
+        jumpButton.Position = UDim2.new(0.716, 0, 0.745, 0)
+    else
+        if originalJumpAnchorPoint ~= nil then
+            jumpButton.AnchorPoint = originalJumpAnchorPoint
+        end
+        if originalJumpPosition ~= nil then
+            jumpButton.Position = originalJumpPosition
+        end
+    end
+end
+
+local function setJumpMove(enabled)
+    jumpMoveEnabled = enabled
+    applyJumpButtonState(jumpMoveEnabled)
+    jumpMoveBtn.Text = jumpMoveEnabled and "Jump Move : ON" or "Jump Move : OFF"
+    jumpMoveBtn.BackgroundColor3 = jumpMoveEnabled and Color3.fromRGB(38, 55, 38) or Color3.fromRGB(46, 46, 46)
+end
+
+connect(jumpMoveBtn.MouseButton1Click, function()
+    setJumpMove(not jumpMoveEnabled)
+end)
+
+connect(playerGui.DescendantAdded, function()
+    if jumpMoveEnabled then
+        task.wait(0.2)
+        applyJumpButtonState(true)
+    end
+end)
+
+setJumpMove(true)
 
 local function SetZoomLock(Value)
     if Value then
@@ -655,6 +722,10 @@ local function cleanup()
         SetZoomLock(false)
     end
 
+    if jumpMoveEnabled then
+        applyJumpButtonState(false)
+    end
+
     for _, connection in ipairs(activeConnections) do
         if connection and connection.Connected then
             connection:Disconnect()
@@ -672,4 +743,3 @@ local function cleanup()
 end
 
 _G.RagdollAnchorGUICleanup = cleanup
-
