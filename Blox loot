@@ -1,3 +1,8 @@
+local TARGET_GAME_ID = 9933939850
+if game.GameId ~= TARGET_GAME_ID then
+    return
+end
+
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
 local RunService = game:GetService("RunService")
@@ -39,9 +44,6 @@ local MAX_ENEMY_RADIUS = 100
 local AirborneTimer = 0
 local AirbornePaused = false
 local AIRBORNE_PAUSE_THRESHOLD = 3
-local StuckTimer = 0
-local STUCK_ESCAPE_THRESHOLD = 3
-local EscapeTargetPosition = nil
 local AntiAfkConnection = nil
 
 local BLOCKED_TAGS = {
@@ -126,113 +128,6 @@ end
 end
 
 return false
-end
-
-local function IsPositionClear(Character, Root, CandidatePos)
-if not Root or not CandidatePos then
-return false
-end
-
-local overlapParams = OverlapParams.new()
-overlapParams.FilterType = Enum.RaycastFilterType.Exclude
-if Character then
-overlapParams.FilterDescendantsInstances = { Character }
-end
-
-local testSize = Root.Size + Vector3.new(2.2, 3.2, 2.2)
-local partsInBox = workspace:GetPartBoundsInBox(CFrame.new(CandidatePos), testSize, overlapParams)
-for _, hitPart in ipairs(partsInBox) do
-if hitPart:IsA("BasePart") and hitPart.CanCollide and (not Character or not hitPart:IsDescendantOf(Character)) then
-return false
-end
-end
-
-return true
-end
-
-local function FindNearestClearOutsidePosition(Character, Root)
-if not Root then
-return nil
-end
-
-local origin = Root.Position
-local bestPos = nil
-local bestDist = math.huge
-
-local directions = {
-Vector3.new(1, 0, 0),
-Vector3.new(-1, 0, 0),
-Vector3.new(0, 0, 1),
-Vector3.new(0, 0, -1),
-Vector3.new(1, 0, 1).Unit,
-Vector3.new(1, 0, -1).Unit,
-Vector3.new(-1, 0, 1).Unit,
-Vector3.new(-1, 0, -1).Unit,
-Vector3.new(0, 1, 0),
-Vector3.new(0, -1, 0),
-}
-
-local distances = { 3, 5, 8, 12, 16 }
-
-for _, dist in ipairs(distances) do
-for _, dir in ipairs(directions) do
-local candidate = origin + (dir * dist)
-if IsPositionClear(Character, Root, candidate) then
-local d = (candidate - origin).Magnitude
-if d < bestDist then
-bestDist = d
-bestPos = candidate
-end
-end
-end
-if bestPos then
-break
-end
-end
-
-return bestPos
-end
-
-local function FindNearestGroundY(Character, Root, Humanoid, SamplePosition)
-if not Root or not Humanoid then
-return nil
-end
-
-local rayParams = RaycastParams.new()
-rayParams.FilterType = Enum.RaycastFilterType.Exclude
-if Character then
-rayParams.FilterDescendantsInstances = { Character }
-end
-
-local origin = SamplePosition or Root.Position
-local result = workspace:Raycast(origin, Vector3.new(0, -500, 0), rayParams)
-
-if result and result.Instance and result.Instance:IsA("BasePart") and result.Instance.CanCollide then
-local hipHeight = Humanoid.HipHeight > 0 and Humanoid.HipHeight or (Root.Size.Y * 0.5 + 1.5)
-return result.Position.Y + hipHeight
-end
-
-return nil
-end
-
-local function IsCharacterInAir(Character, Root, Humanoid)
-if not Root or not Humanoid then
-return false
-end
-
-if Humanoid.FloorMaterial == Enum.Material.Air or Humanoid:GetState() == Enum.HumanoidStateType.Freefall then
-return true
-end
-
-local rayParams = RaycastParams.new()
-rayParams.FilterType = Enum.RaycastFilterType.Exclude
-if Character then
-rayParams.FilterDescendantsInstances = { Character }
-end
-
-local checkDistance = (Humanoid.HipHeight > 0 and Humanoid.HipHeight or 2.5) + 1.5
-local result = workspace:Raycast(Root.Position, Vector3.new(0, -checkDistance, 0), rayParams)
-return result == nil
 end
 
 local function applyButtonStyle(button)
@@ -783,8 +678,6 @@ autoFarmBtn.BackgroundColor3 = autoFarmActive and Color3.fromRGB(38,55,38) or Co
 
 AirborneTimer = 0
 AirbornePaused = false
-StuckTimer = 0
-EscapeTargetPosition = nil
 
 if AntiAfkConnection then
 AntiAfkConnection:Disconnect()
@@ -1153,8 +1046,6 @@ RefreshTimer = 0
 KeyPressTimer = 0
 AirborneTimer = 0
 AirbornePaused = false
-StuckTimer = 0
-EscapeTargetPosition = nil
 return
 end
 
@@ -1168,8 +1059,6 @@ if not Root or not Humanoid then
 KeyPressTimer = 0
 AirborneTimer = 0
 AirbornePaused = false
-StuckTimer = 0
-EscapeTargetPosition = nil
 return
 end
 
@@ -1190,47 +1079,8 @@ end
 
 if AirbornePaused then
 KeyPressTimer = 0
-StuckTimer = 0
-EscapeTargetPosition = nil
 StopFollowing()
 return
-end
-
-local IsOverlapping = IsTouchingWall or not IsPositionClear(Character, Root, Root.Position)
-
-if IsOverlapping then
-StuckTimer = StuckTimer + DeltaTime
-if StuckTimer >= STUCK_ESCAPE_THRESHOLD and not EscapeTargetPosition then
-EscapeTargetPosition = FindNearestClearOutsidePosition(Character, Root)
-end
-else
-StuckTimer = 0
-EscapeTargetPosition = nil
-end
-
-if EscapeTargetPosition then
-if not CurrentMover or CurrentMover.Parent ~= Root then
-if CurrentMover then
-CurrentMover:Destroy()
-end
-
-CurrentMover = Instance.new("BodyVelocity")
-CurrentMover.Name = "ChickenFollowVelocity"
-CurrentMover.MaxForce = Vector3.new(math.huge, math.huge, math.huge)
-CurrentMover.P = 12500
-CurrentMover.Velocity = Vector3.zero
-CurrentMover.Parent = Root
-end
-
-local EscapeDelta = EscapeTargetPosition - Root.Position
-if EscapeDelta.Magnitude > 1.2 then
-CurrentMover.Velocity = EscapeDelta.Unit * MAX_SPEED
-LastFarmPosition = Root.Position
-return
-else
-EscapeTargetPosition = nil
-StuckTimer = 0
-end
 end
 
 RefreshTimer = RefreshTimer + DeltaTime
@@ -1298,14 +1148,7 @@ else
 KeyPressTimer = 0
 end
 
-local FlyPosition = TargetPosition
-
-if IsCharacterInAir(Character, Root, Humanoid) then
-local GroundY = FindNearestGroundY(Character, Root, Humanoid, Vector3.new(Root.Position.X, Root.Position.Y, Root.Position.Z))
-if GroundY then
-FlyPosition = Vector3.new(FlyPosition.X, GroundY, FlyPosition.Z)
-end
-end
+local FlyPosition = IsItemTarget and TargetPosition or (TargetPosition + Vector3.new(0, -2, 0))
 
 local Direction = FlyPosition - Root.Position
 local Distance = Direction.Magnitude
