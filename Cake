@@ -37,6 +37,9 @@ local WARP_TIMEOUT_SECONDS = 500
 local lastCrumbGainClock = os.clock()
 local crumbWatchdogLoopId = 0
 local CRUMB_GAIN_TIMEOUT_SECONDS = 30
+local lastWarpReturnCFrame = nil
+local lastWarpReturnId = 0
+local crumbReceivedSinceWarp = true
 local autoDigEnabled = false
 local autoDigLoopId = 0
 local autoToiletEnabled = false
@@ -435,6 +438,33 @@ task.wait()
 end
 end
 
+local function schedulePostWarpCrumbRetry(returnCFrame)
+if typeof(returnCFrame) ~= "CFrame" then
+return
+end
+
+lastWarpReturnCFrame = returnCFrame
+lastWarpReturnId += 1
+local activeWarpId = lastWarpReturnId
+crumbReceivedSinceWarp = false
+
+task.delay(10, function()
+if lastWarpReturnId ~= activeWarpId or not gui.Parent then
+return
+end
+if crumbReceivedSinceWarp then
+return
+end
+local targetCFrame = lastWarpReturnCFrame
+lastWarpReturnCFrame = nil
+if typeof(targetCFrame) == "CFrame" then
+forceUnsitAndTeleport(targetCFrame, function()
+return lastWarpReturnId == activeWarpId and gui.Parent
+end)
+end
+end)
+end
+
 local function isCharacterNearCFrame(targetCFrame, radius)
 if typeof(targetCFrame) ~= "CFrame" then
 return true
@@ -720,8 +750,10 @@ toiletReturnCFrame = root.CFrame
 bindToiletSitReturn(currentId)
 task.defer(function()
 if not autoToiletEnabled or toiletReturnId ~= currentId or not toiletReturnCFrame then return end
+local returnPos = toiletReturnCFrame
 lastWarpFiredClock = os.clock()
 WarpEvent:FireServer("toilet")
+schedulePostWarpCrumbRetry(returnPos)
 triggerVisibleFlushPrompts()
 task.delay(4, function()
 returnFromToiletPosition(currentId)
@@ -798,8 +830,10 @@ end
 
 task.defer(function()
 if not autoSellEnabled or sellReturnId ~= currentId then return end
+local returnPos = sellReturnCFrame
 lastWarpFiredClock = os.clock()
 WarpEvent:FireServer("sell")
+schedulePostWarpCrumbRetry(returnPos)
 task.spawn(function()
 for i = 1, 3 do
 if not autoSellEnabled or sellReturnId ~= currentId then break end
@@ -853,10 +887,12 @@ end)
 if CrumbGainEvent:IsA("RemoteEvent") then
 CrumbGainEvent.OnClientEvent:Connect(function()
 lastCrumbGainClock = os.clock()
+crumbReceivedSinceWarp = true
 end)
 elseif CrumbGainEvent:IsA("RemoteFunction") then
 CrumbGainEvent.OnClientInvoke = function()
 lastCrumbGainClock = os.clock()
+crumbReceivedSinceWarp = true
 end
 end
 
