@@ -51,11 +51,15 @@ local toiletReturnCFrame = nil
 local toiletReturnId = 0
 local toiletSitConnection = nil
 local toiletSitPropConnection = nil
+local toiletVerifyId = 0
 local sellReturnCFrame = nil
 local sellReturnId = 0
 local sellAllReturnConnection = nil
 local sellCycleActive = false
 local lastSellTriggerClock = 0
+local sellVerifyId = 0
+local RETURN_CHECK_RADIUS = 6
+local RETURN_MISSING_THRESHOLD = 3
 local promptOriginalDurations = {}
 local flushProcessing = {}
 local flushVisiblePrompts = {}
@@ -387,10 +391,18 @@ toiletSitPropConnection = nil
 end
 end
 
-local function forceUnsitAndTeleport(targetCFrame)
+local function forceUnsitAndTeleport(targetCFrame, isValidFn)
+if typeof(targetCFrame) ~= "CFrame" then
+return
+end
+
 local endClock = os.clock() + 1
 
 while os.clock() < endClock do
+if typeof(isValidFn) == "function" and not isValidFn() then
+break
+end
+
 local currentChar = player.Character
 local currentHum = currentChar and currentChar:FindFirstChildOfClass("Humanoid")
 local currentRoot = currentChar and currentChar:FindFirstChild("HumanoidRootPart")
@@ -405,13 +417,93 @@ end)
 end
 
 if currentChar and currentChar.Parent and currentRoot and currentRoot.Parent then
+pcall(function()
 currentRoot.AssemblyLinearVelocity = Vector3.zero
 currentRoot.AssemblyAngularVelocity = Vector3.zero
 currentRoot.CFrame = targetCFrame
+end)
 end
 
 task.wait()
 end
+end
+
+local function isCharacterNearCFrame(targetCFrame, radius)
+if typeof(targetCFrame) ~= "CFrame" then
+return true
+end
+local char = player.Character
+local root = char and char:FindFirstChild("HumanoidRootPart")
+if not char or not char.Parent or not root or not root.Parent then
+return false
+end
+return (root.Position - targetCFrame.Position).Magnitude <= radius
+end
+
+local function startToiletReturnRetryWatcher(targetCFrame, activeId)
+toiletVerifyId += 1
+local currentVerifyId = toiletVerifyId
+
+task.spawn(function()
+task.wait(1.05)
+local missingSince = nil
+
+while toiletVerifyId == currentVerifyId and autoToiletEnabled and toiletReturnId == activeId and gui.Parent do
+if isCharacterNearCFrame(targetCFrame, RETURN_CHECK_RADIUS) then
+missingSince = nil
+else
+if not missingSince then
+missingSince = os.clock()
+elseif os.clock() - missingSince >= RETURN_MISSING_THRESHOLD then
+forceUnsitAndTeleport(targetCFrame, function()
+return toiletVerifyId == currentVerifyId and autoToiletEnabled and toiletReturnId == activeId
+end)
+if autoPackEnabled then
+local currentChar = player.Character
+local currentRoot = currentChar and currentChar:FindFirstChild("HumanoidRootPart")
+if currentChar and currentChar.Parent and currentRoot and currentRoot.Parent then
+autoPackOriginPos = currentRoot.Position
+end
+end
+break
+end
+end
+task.wait(0.25)
+end
+end)
+end
+
+local function startSellReturnRetryWatcher(targetCFrame, activeId)
+sellVerifyId += 1
+local currentVerifyId = sellVerifyId
+
+task.spawn(function()
+task.wait(1.05)
+local missingSince = nil
+
+while sellVerifyId == currentVerifyId and sellReturnId == activeId and gui.Parent do
+if isCharacterNearCFrame(targetCFrame, RETURN_CHECK_RADIUS) then
+missingSince = nil
+else
+if not missingSince then
+missingSince = os.clock()
+elseif os.clock() - missingSince >= RETURN_MISSING_THRESHOLD then
+forceUnsitAndTeleport(targetCFrame, function()
+return sellVerifyId == currentVerifyId and sellReturnId == activeId
+end)
+if autoPackEnabled then
+local currentChar = player.Character
+local currentRoot = currentChar and currentChar:FindFirstChild("HumanoidRootPart")
+if currentChar and currentChar.Parent and currentRoot and currentRoot.Parent then
+autoPackOriginPos = currentRoot.Position
+end
+end
+break
+end
+end
+task.wait(0.25)
+end
+end)
 end
 
 local function returnFromToiletPosition(expectedId)
@@ -419,12 +511,18 @@ if not autoToiletEnabled then return end
 if expectedId and toiletReturnId ~= expectedId then return end
 if not toiletReturnCFrame then return end
 
+local targetCFrame = toiletReturnCFrame
+local activeId = toiletReturnId
+toiletReturnCFrame = nil
 clearToiletSitConnection()
 
-local targetCFrame = toiletReturnCFrame
-toiletReturnCFrame = nil
+forceUnsitAndTeleport(targetCFrame, function()
+return autoToiletEnabled and toiletReturnId == activeId
+end)
 
-forceUnsitAndTeleport(targetCFrame)
+if autoToiletEnabled and toiletReturnId == activeId then
+startToiletReturnRetryWatcher(targetCFrame, activeId)
+end
 end
 
 local function scheduleToiletReturn(expectedId)
@@ -484,16 +582,24 @@ return
 end
 
 local targetCFrame = sellReturnCFrame
+local activeId = sellReturnId
 sellReturnCFrame = nil
 sellCycleActive = false
 sellReturnId += 1
+local postIncrementId = sellReturnId
 
 if sellAllReturnConnection then
 sellAllReturnConnection:Disconnect()
 sellAllReturnConnection = nil
 end
 
-forceUnsitAndTeleport(targetCFrame)
+forceUnsitAndTeleport(targetCFrame, function()
+return sellReturnId == postIncrementId
+end)
+
+if sellReturnId == postIncrementId then
+startSellReturnRetryWatcher(targetCFrame, postIncrementId)
+end
 end
 
 local function isInSellRange()
@@ -601,6 +707,7 @@ local char = player.Character
 local root = char and char:FindFirstChild("HumanoidRootPart")
 if char and char.Parent and root and root.Parent then
 toiletReturnId += 1
+toiletVerifyId += 1
 local currentId = toiletReturnId
 toiletReturnCFrame = root.CFrame
 bindToiletSitReturn(currentId)
@@ -643,6 +750,8 @@ return
 end
 sellCycleActive = false
 sellReturnCFrame = nil
+sellReturnId += 1
+sellVerifyId += 1
 if sellAllReturnConnection then
 sellAllReturnConnection:Disconnect()
 sellAllReturnConnection = nil
@@ -660,6 +769,7 @@ if not sellReturnCFrame then
 sellReturnCFrame = root.CFrame
 end
 sellReturnId += 1
+sellVerifyId += 1
 currentId = sellReturnId
 
 if sellAllReturnConnection then
@@ -669,9 +779,11 @@ end
 
 if SellAllEvent:IsA("RemoteEvent") then
 sellAllReturnConnection = SellAllEvent.OnClientEvent:Connect(function()
+if sellReturnId == currentId and sellReturnCFrame then
 task.delay(0.15, function()
 returnFromSellPosition(currentId)
 end)
+end
 end)
 end
 end
@@ -704,7 +816,9 @@ if self == SellAllEvent and (method == "FireServer" or method == "InvokeServer")
 local currentId = sellReturnId
 task.defer(function()
 task.wait(0.15)
+if sellReturnId == currentId and sellReturnCFrame then
 returnFromSellPosition(currentId)
+end
 end)
 end
 return oldNamecall(self, ...)
@@ -1228,6 +1342,7 @@ autoToiletEnabled = Value
 if not autoToiletEnabled then
 toiletReturnCFrame = nil
 toiletReturnId += 1
+toiletVerifyId += 1
 clearToiletSitConnection()
 for prompt in pairs(flushProcessing) do
 if prompt and prompt.Parent then
@@ -1258,6 +1373,7 @@ if not autoSellEnabled then
 sellCycleActive = false
 sellReturnCFrame = nil
 sellReturnId += 1
+sellVerifyId += 1
 if sellAllReturnConnection then
 sellAllReturnConnection:Disconnect()
 sellAllReturnConnection = nil
