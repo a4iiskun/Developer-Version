@@ -29,6 +29,7 @@ end
 local SETTINGS_FILE = "BattleScriptGUI_Settings_" .. tostring(TARGET_GAME_ID) .. ".json"
 
 local autoFarmEnabled = false
+local autoFarmPackDelayId = 0
 local autoDigEnabled = false
 local autoDigLoopId = 0
 local autoToiletEnabled = true
@@ -1083,6 +1084,15 @@ end
 
 task.wait(0.1)
 end
+
+if autoPackEnabled then
+local currentCharacter = player.Character
+local currentRoot = currentCharacter and currentCharacter:FindFirstChild("HumanoidRootPart")
+
+if currentRoot and currentRoot.Parent then
+autoPackOriginPos = currentRoot.Position
+end
+end
 end
 end
 end
@@ -1148,11 +1158,10 @@ autoPackOriginPos = nil
 if not autoPackEnabled then
 releasePackKey()
 else
-local delaySeconds = startDelay or 0
-if delaySeconds <= 0 then
 local character = player.Character
 local rootPart = character and character:FindFirstChild("HumanoidRootPart")
-autoPackOriginPos = rootPart and rootPart.Position or nil
+if character and character.Parent and rootPart and rootPart.Parent then
+autoPackOriginPos = rootPart.Position
 end
 end
 
@@ -1323,6 +1332,9 @@ end
 
 local function SetAutoFarm(Value)
 autoFarmEnabled = Value
+autoFarmPackDelayId += 1
+local currentDelayId = autoFarmPackDelayId
+
 autoFarmBtn.Text = autoFarmEnabled and "AutoFarm : ON" or "AutoFarm : OFF"
 autoFarmBtn.BackgroundColor3 = autoFarmEnabled
 and Color3.fromRGB(38, 55, 38)
@@ -1332,7 +1344,20 @@ SetAutoDig(Value, true)
 SetSell(Value, true)
 SetToilet(Value, true)
 SetAutoPosition(Value, true)
-SetAutoPack(Value, true, Value and 7 or 0)
+
+if Value then
+SetAutoPack(false, true, 0)
+task.delay(7, function()
+if autoFarmEnabled and autoFarmPackDelayId == currentDelayId and gui.Parent then
+SetAutoPack(true, true, 0)
+syncAutoFarmButtonState()
+saveSettings()
+end
+end)
+else
+SetAutoPack(false, true, 0)
+end
+
 saveSettings()
 end
 
