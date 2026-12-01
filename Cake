@@ -32,12 +32,12 @@ local autoFarmEnabled = false
 local autoFarmPackDelayId = 0
 local autoDigEnabled = false
 local autoDigLoopId = 0
-local autoToiletEnabled = true
-local autoSellEnabled = true
-local wsupEnabled = true
-local infJumpEnabled = true
-local nccamEnabled = true
-local autoPositionEnabled = true
+local autoToiletEnabled = false
+local autoSellEnabled = false
+local wsupEnabled = false
+local infJumpEnabled = false
+local nccamEnabled = false
+local autoPositionEnabled = false
 local autoPositionLoopId = 0
 local autoPackEnabled = false
 local autoPackLoopId = 0
@@ -815,8 +815,8 @@ local autoDigBtn = Instance.new("TextButton")
 autoDigBtn.Parent = scrollFrame
 autoDigBtn.Size = UDim2.new(1, -10, 0, 36)
 autoDigBtn.Position = UDim2.new(0, 4, 0, 45)
-autoDigBtn.Text = "AutoDig : ON"
-autoDigBtn.BackgroundColor3 = Color3.fromRGB(38, 55, 38)
+autoDigBtn.Text = "AutoDig : OFF"
+autoDigBtn.BackgroundColor3 = Color3.fromRGB(46, 46, 46)
 autoDigBtn.TextSize = 14
 autoDigBtn.ZIndex = 52
 applyButtonStyle(autoDigBtn)
@@ -825,8 +825,8 @@ local sellBtn = Instance.new("TextButton")
 sellBtn.Parent = scrollFrame
 sellBtn.Size = UDim2.new(1, -10, 0, 36)
 sellBtn.Position = UDim2.new(0, 4, 0, 88)
-sellBtn.Text = "Sell : ON"
-sellBtn.BackgroundColor3 = Color3.fromRGB(38, 55, 38)
+sellBtn.Text = "Sell : OFF"
+sellBtn.BackgroundColor3 = Color3.fromRGB(46, 46, 46)
 sellBtn.TextSize = 14
 sellBtn.ZIndex = 52
 applyButtonStyle(sellBtn)
@@ -835,8 +835,8 @@ local toiletBtn = Instance.new("TextButton")
 toiletBtn.Parent = scrollFrame
 toiletBtn.Size = UDim2.new(1, -10, 0, 36)
 toiletBtn.Position = UDim2.new(0, 4, 0, 131)
-toiletBtn.Text = "Toilet : ON"
-toiletBtn.BackgroundColor3 = Color3.fromRGB(38, 55, 38)
+toiletBtn.Text = "Toilet : OFF"
+toiletBtn.BackgroundColor3 = Color3.fromRGB(46, 46, 46)
 toiletBtn.TextSize = 14
 toiletBtn.ZIndex = 52
 applyButtonStyle(toiletBtn)
@@ -845,8 +845,8 @@ local wsupBtn = Instance.new("TextButton")
 wsupBtn.Parent = scrollFrame
 wsupBtn.Size = UDim2.new(1, -10, 0, 36)
 wsupBtn.Position = UDim2.new(0, 4, 0, 174)
-wsupBtn.Text = "Wsup : ON"
-wsupBtn.BackgroundColor3 = Color3.fromRGB(38, 55, 38)
+wsupBtn.Text = "Wsup : OFF"
+wsupBtn.BackgroundColor3 = Color3.fromRGB(46, 46, 46)
 wsupBtn.TextSize = 14
 wsupBtn.ZIndex = 52
 applyButtonStyle(wsupBtn)
@@ -855,8 +855,8 @@ local infJumpBtn = Instance.new("TextButton")
 infJumpBtn.Parent = scrollFrame
 infJumpBtn.Size = UDim2.new(1, -10, 0, 36)
 infJumpBtn.Position = UDim2.new(0, 4, 0, 217)
-infJumpBtn.Text = "Inf Jump : ON"
-infJumpBtn.BackgroundColor3 = Color3.fromRGB(38, 55, 38)
+infJumpBtn.Text = "Inf Jump : OFF"
+infJumpBtn.BackgroundColor3 = Color3.fromRGB(46, 46, 46)
 infJumpBtn.TextSize = 14
 infJumpBtn.ZIndex = 52
 applyButtonStyle(infJumpBtn)
@@ -865,8 +865,8 @@ local nccamBtn = Instance.new("TextButton")
 nccamBtn.Parent = scrollFrame
 nccamBtn.Size = UDim2.new(1, -10, 0, 36)
 nccamBtn.Position = UDim2.new(0, 4, 0, 260)
-nccamBtn.Text = "nccam : ON"
-nccamBtn.BackgroundColor3 = Color3.fromRGB(38, 55, 38)
+nccamBtn.Text = "nccam : OFF"
+nccamBtn.BackgroundColor3 = Color3.fromRGB(46, 46, 46)
 nccamBtn.TextSize = 14
 nccamBtn.ZIndex = 52
 applyButtonStyle(nccamBtn)
@@ -875,8 +875,8 @@ local autoPositionBtn = Instance.new("TextButton")
 autoPositionBtn.Parent = scrollFrame
 autoPositionBtn.Size = UDim2.new(1, -10, 0, 36)
 autoPositionBtn.Position = UDim2.new(0, 4, 0, 303)
-autoPositionBtn.Text = "Auto Position : ON"
-autoPositionBtn.BackgroundColor3 = Color3.fromRGB(38, 55, 38)
+autoPositionBtn.Text = "Auto Position : OFF"
+autoPositionBtn.BackgroundColor3 = Color3.fromRGB(46, 46, 46)
 autoPositionBtn.TextSize = 14
 autoPositionBtn.ZIndex = 52
 applyButtonStyle(autoPositionBtn)
@@ -1125,7 +1125,9 @@ end
 
 UserInputService.TouchStarted:Connect(function()
 activeTouchCount += 1
+if autoPackEnabled then
 releasePackKey()
+end
 end)
 
 UserInputService.TouchEnded:Connect(function()
@@ -1456,25 +1458,23 @@ end)
 local savedSettings = loadSettings()
 
 if savedSettings then
-SetAutoDig(getSavedBool(savedSettings, "autoDig", true), true)
-SetSell(getSavedBool(savedSettings, "autoSell", true), true)
-SetToilet(getSavedBool(savedSettings, "autoToilet", true), true)
-SetWsup(getSavedBool(savedSettings, "wsup", true), true)
-SetInfJump(getSavedBool(savedSettings, "infJump", true), true)
-SetNccam(getSavedBool(savedSettings, "nccam", true), true)
-SetAutoPosition(getSavedBool(savedSettings, "autoPosition", true), true)
+SetAutoDig(getSavedBool(savedSettings, "autoDig", false), true)
+SetSell(getSavedBool(savedSettings, "autoSell", false), true)
+SetToilet(getSavedBool(savedSettings, "autoToilet", false), true)
+SetWsup(getSavedBool(savedSettings, "wsup", false), true)
+SetInfJump(getSavedBool(savedSettings, "infJump", false), true)
+SetNccam(getSavedBool(savedSettings, "nccam", false), true)
+SetAutoPosition(getSavedBool(savedSettings, "autoPosition", false), true)
 SetAutoPack(getSavedBool(savedSettings, "autoPack", false), true, 0)
 syncAutoFarmButtonState()
 else
-if nccamEnabled then
-if player.DevCameraOcclusionMode ~= Enum.DevCameraOcclusionMode.Invisicam then
-originalOcclusionMode = player.DevCameraOcclusionMode
-end
-player.DevCameraOcclusionMode = Enum.DevCameraOcclusionMode.Invisicam
-end
-
-SetAutoDig(true, true)
-SetAutoPosition(true, true)
+SetAutoDig(false, true)
+SetSell(false, true)
+SetToilet(false, true)
+SetWsup(false, true)
+SetInfJump(false, true)
+SetNccam(false, true)
+SetAutoPosition(false, true)
 SetAutoPack(false, true, 0)
 syncAutoFarmButtonState()
 saveSettings()
