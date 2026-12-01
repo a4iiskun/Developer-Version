@@ -21,6 +21,7 @@ local SellAllEvent = ReplicatedStorage.Remotes.SellAll
 local NotifyEvent = ReplicatedStorage.Remotes.Notify
 local WarpEvent = ReplicatedStorage.Remotes.WarpRequest
 local BagFullPopupEvent = ReplicatedStorage.Remotes.BagFullPopup
+local CrumbGainEvent = ReplicatedStorage.Remotes.CrumbGain
 
 if playerGui:FindFirstChild("BattleScriptGUI") then
 playerGui.BattleScriptGUI:Destroy()
@@ -33,6 +34,9 @@ local autoFarmPackDelayId = 0
 local lastWarpFiredClock = os.clock()
 local warpWatchdogLoopId = 0
 local WARP_TIMEOUT_SECONDS = 500
+local lastCrumbGainClock = os.clock()
+local crumbWatchdogLoopId = 0
+local CRUMB_GAIN_TIMEOUT_SECONDS = 30
 local autoDigEnabled = false
 local autoDigLoopId = 0
 local autoToiletEnabled = false
@@ -846,6 +850,16 @@ BagFullPopupEvent.OnClientEvent:Connect(function()
 triggerAutoSell()
 end)
 
+if CrumbGainEvent:IsA("RemoteEvent") then
+CrumbGainEvent.OnClientEvent:Connect(function()
+lastCrumbGainClock = os.clock()
+end)
+elseif CrumbGainEvent:IsA("RemoteFunction") then
+CrumbGainEvent.OnClientInvoke = function()
+lastCrumbGainClock = os.clock()
+end
+end
+
 local function applyButtonStyle(button)
 button.BorderSizePixel = 0
 button.AutoButtonColor = false
@@ -1459,6 +1473,26 @@ local function stopWarpWatchdog()
 warpWatchdogLoopId += 1
 end
 
+local function startCrumbWatchdog()
+crumbWatchdogLoopId += 1
+local currentWatchdogId = crumbWatchdogLoopId
+lastCrumbGainClock = os.clock()
+
+task.spawn(function()
+while autoFarmEnabled and crumbWatchdogLoopId == currentWatchdogId and gui.Parent do
+if os.clock() - lastCrumbGainClock >= CRUMB_GAIN_TIMEOUT_SECONDS then
+rejoinAutoPosition()
+break
+end
+task.wait(1)
+end
+end)
+end
+
+local function stopCrumbWatchdog()
+crumbWatchdogLoopId += 1
+end
+
 local function syncAutoFarmButtonState()
 local wasEnabled = autoFarmEnabled
 local allOn = autoDigEnabled
@@ -1475,8 +1509,10 @@ or Color3.fromRGB(46, 46, 46)
 
 if autoFarmEnabled and not wasEnabled then
 startWarpWatchdog()
+startCrumbWatchdog()
 elseif not autoFarmEnabled and wasEnabled then
 stopWarpWatchdog()
+stopCrumbWatchdog()
 end
 end
 
@@ -1492,8 +1528,10 @@ or Color3.fromRGB(46, 46, 46)
 
 if autoFarmEnabled then
 startWarpWatchdog()
+startCrumbWatchdog()
 else
 stopWarpWatchdog()
+stopCrumbWatchdog()
 end
 
 SetAutoDig(Value, true)
