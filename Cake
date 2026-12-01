@@ -30,6 +30,9 @@ local SETTINGS_FILE = "BattleScriptGUI_Settings_" .. tostring(TARGET_GAME_ID) ..
 
 local autoFarmEnabled = false
 local autoFarmPackDelayId = 0
+local lastWarpFiredClock = os.clock()
+local warpWatchdogLoopId = 0
+local WARP_TIMEOUT_SECONDS = 500
 local autoDigEnabled = false
 local autoDigLoopId = 0
 local autoToiletEnabled = false
@@ -713,6 +716,7 @@ toiletReturnCFrame = root.CFrame
 bindToiletSitReturn(currentId)
 task.defer(function()
 if not autoToiletEnabled or toiletReturnId ~= currentId or not toiletReturnCFrame then return end
+lastWarpFiredClock = os.clock()
 WarpEvent:FireServer("toilet")
 triggerVisibleFlushPrompts()
 task.delay(4, function()
@@ -790,6 +794,7 @@ end
 
 task.defer(function()
 if not autoSellEnabled or sellReturnId ~= currentId then return end
+lastWarpFiredClock = os.clock()
 WarpEvent:FireServer("sell")
 task.spawn(function()
 for i = 1, 3 do
@@ -1434,7 +1439,28 @@ saveSettings()
 end
 end
 
+local function startWarpWatchdog()
+warpWatchdogLoopId += 1
+local currentWatchdogId = warpWatchdogLoopId
+lastWarpFiredClock = os.clock()
+
+task.spawn(function()
+while autoFarmEnabled and warpWatchdogLoopId == currentWatchdogId and gui.Parent do
+if os.clock() - lastWarpFiredClock >= WARP_TIMEOUT_SECONDS then
+rejoinAutoPosition()
+break
+end
+task.wait(1)
+end
+end)
+end
+
+local function stopWarpWatchdog()
+warpWatchdogLoopId += 1
+end
+
 local function syncAutoFarmButtonState()
+local wasEnabled = autoFarmEnabled
 local allOn = autoDigEnabled
 and autoSellEnabled
 and autoToiletEnabled
@@ -1446,6 +1472,12 @@ autoFarmBtn.Text = autoFarmEnabled and "AutoFarm : ON" or "AutoFarm : OFF"
 autoFarmBtn.BackgroundColor3 = autoFarmEnabled
 and Color3.fromRGB(38, 55, 38)
 or Color3.fromRGB(46, 46, 46)
+
+if autoFarmEnabled and not wasEnabled then
+startWarpWatchdog()
+elseif not autoFarmEnabled and wasEnabled then
+stopWarpWatchdog()
+end
 end
 
 local function SetAutoFarm(Value)
@@ -1457,6 +1489,12 @@ autoFarmBtn.Text = autoFarmEnabled and "AutoFarm : ON" or "AutoFarm : OFF"
 autoFarmBtn.BackgroundColor3 = autoFarmEnabled
 and Color3.fromRGB(38, 55, 38)
 or Color3.fromRGB(46, 46, 46)
+
+if autoFarmEnabled then
+startWarpWatchdog()
+else
+stopWarpWatchdog()
+end
 
 SetAutoDig(Value, true)
 SetSell(Value, true)
