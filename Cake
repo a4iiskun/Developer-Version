@@ -12,6 +12,7 @@ local StarterGui = game:GetService("StarterGui")
 local TeleportService = game:GetService("TeleportService")
 local VirtualInputManager = game:GetService("VirtualInputManager")
 local HttpService = game:GetService("HttpService")
+local RunService = game:GetService("RunService")
 
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
@@ -47,6 +48,10 @@ local autoSellEnabled = false
 local wsupEnabled = false
 local infJumpEnabled = false
 local nccamEnabled = false
+local setCamEnabled = false
+local setCamLoopId = 0
+local originalMinZoomDistance = player.CameraMinZoomDistance
+local originalCameraType = nil
 local autoPositionEnabled = false
 local autoPositionLoopId = 0
 local autoPackEnabled = false
@@ -133,6 +138,7 @@ autoToilet = autoToiletEnabled,
 wsup = wsupEnabled,
 infJump = infJumpEnabled,
 nccam = nccamEnabled,
+setCam = setCamEnabled,
 autoPosition = autoPositionEnabled,
 autoPack = autoPackEnabled
 }
@@ -967,7 +973,7 @@ scrollFrame.BackgroundTransparency = 1
 scrollFrame.BorderSizePixel = 0
 scrollFrame.ScrollBarThickness = 4
 scrollFrame.ScrollBarImageColor3 = Color3.fromRGB(90, 90, 90)
-scrollFrame.CanvasSize = UDim2.new(0, 0, 0, 386)
+scrollFrame.CanvasSize = UDim2.new(0, 0, 0, 429)
 scrollFrame.ZIndex = 51
 
 local autoFarmBtn = Instance.new("TextButton")
@@ -1040,10 +1046,20 @@ nccamBtn.TextSize = 14
 nccamBtn.ZIndex = 52
 applyButtonStyle(nccamBtn)
 
+local setCamBtn = Instance.new("TextButton")
+setCamBtn.Parent = scrollFrame
+setCamBtn.Size = UDim2.new(1, -10, 0, 36)
+setCamBtn.Position = UDim2.new(0, 4, 0, 303)
+setCamBtn.Text = "SetCam : OFF"
+setCamBtn.BackgroundColor3 = Color3.fromRGB(46, 46, 46)
+setCamBtn.TextSize = 14
+setCamBtn.ZIndex = 52
+applyButtonStyle(setCamBtn)
+
 local autoPositionBtn = Instance.new("TextButton")
 autoPositionBtn.Parent = scrollFrame
 autoPositionBtn.Size = UDim2.new(1, -10, 0, 36)
-autoPositionBtn.Position = UDim2.new(0, 4, 0, 303)
+autoPositionBtn.Position = UDim2.new(0, 4, 0, 346)
 autoPositionBtn.Text = "Auto Position : OFF"
 autoPositionBtn.BackgroundColor3 = Color3.fromRGB(46, 46, 46)
 autoPositionBtn.TextSize = 14
@@ -1053,7 +1069,7 @@ applyButtonStyle(autoPositionBtn)
 local autoPackBtn = Instance.new("TextButton")
 autoPackBtn.Parent = scrollFrame
 autoPackBtn.Size = UDim2.new(1, -10, 0, 36)
-autoPackBtn.Position = UDim2.new(0, 4, 0, 346)
+autoPackBtn.Position = UDim2.new(0, 4, 0, 389)
 autoPackBtn.Text = "AutoPack : OFF"
 autoPackBtn.BackgroundColor3 = Color3.fromRGB(46, 46, 46)
 autoPackBtn.TextSize = 14
@@ -1489,6 +1505,58 @@ saveSettings()
 end
 end
 
+local function SetSetCam(Value, skipSave)
+setCamEnabled = Value
+setCamLoopId += 1
+local currentCamLoopId = setCamLoopId
+
+setCamBtn.Text = setCamEnabled and "SetCam : ON" or "SetCam : OFF"
+setCamBtn.BackgroundColor3 = setCamEnabled
+and Color3.fromRGB(38, 55, 38)
+or Color3.fromRGB(46, 46, 46)
+
+local camera = workspace.CurrentCamera
+
+if setCamEnabled then
+if player.CameraMinZoomDistance ~= 200 then
+originalMinZoomDistance = player.CameraMinZoomDistance
+end
+player.CameraMinZoomDistance = 200
+
+if camera and originalCameraType == nil then
+originalCameraType = camera.CameraType
+end
+
+task.spawn(function()
+while setCamEnabled and setCamLoopId == currentCamLoopId and gui.Parent do
+local currentCam = workspace.CurrentCamera
+local char = player.Character
+local root = char and char:FindFirstChild("HumanoidRootPart")
+
+if currentCam and root and root.Parent then
+player.CameraMinZoomDistance = 200
+currentCam.CameraType = Enum.CameraType.Scriptable
+local focusPos = root.Position
+local camPos = focusPos + Vector3.new(0, 200, 0)
+currentCam.CFrame = CFrame.lookAt(camPos, focusPos, Vector3.new(0, 0, -1))
+end
+
+RunService.RenderStepped:Wait()
+end
+end)
+else
+player.CameraMinZoomDistance = originalMinZoomDistance
+if camera then
+camera.CameraType = originalCameraType or Enum.CameraType.Custom
+end
+originalCameraType = nil
+end
+
+if not skipSave then
+saveSettings()
+end
+end
+
 local function startWarpWatchdog()
 warpWatchdogLoopId += 1
 local currentWatchdogId = warpWatchdogLoopId
@@ -1565,6 +1633,7 @@ or Color3.fromRGB(46, 46, 46)
 if autoFarmEnabled then
 startWarpWatchdog()
 startCrumbWatchdog()
+SetSetCam(true, true)
 else
 stopWarpWatchdog()
 stopCrumbWatchdog()
@@ -1622,6 +1691,11 @@ end)
 
 nccamBtn.MouseButton1Click:Connect(function()
 SetNccam(not nccamEnabled)
+syncAutoFarmButtonState()
+end)
+
+setCamBtn.MouseButton1Click:Connect(function()
+SetSetCam(not setCamEnabled)
 syncAutoFarmButtonState()
 end)
 
@@ -1692,6 +1766,7 @@ SetToilet(getSavedBool(savedSettings, "autoToilet", false), true)
 SetWsup(getSavedBool(savedSettings, "wsup", false), true)
 SetInfJump(getSavedBool(savedSettings, "infJump", false), true)
 SetNccam(getSavedBool(savedSettings, "nccam", false), true)
+SetSetCam(getSavedBool(savedSettings, "setCam", false), true)
 SetAutoPosition(getSavedBool(savedSettings, "autoPosition", false), true)
 SetAutoPack(getSavedBool(savedSettings, "autoPack", false), true, 0)
 syncAutoFarmButtonState()
@@ -1702,6 +1777,7 @@ SetToilet(false, true)
 SetWsup(false, true)
 SetInfJump(false, true)
 SetNccam(false, true)
+SetSetCam(false, true)
 SetAutoPosition(false, true)
 SetAutoPack(false, true, 0)
 syncAutoFarmButtonState()
