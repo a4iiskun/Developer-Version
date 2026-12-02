@@ -1,5 +1,6 @@
-if game.PlaceId ~= 110175021189594 and game.PlaceId ~= 106986181033085 then
-    return
+local TARGET_GAME_ID = 10230942274
+if game.GameId ~= TARGET_GAME_ID then
+return
 end
 
 local Players = game:GetService("Players")
