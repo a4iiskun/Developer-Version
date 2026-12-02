@@ -1,17 +1,19 @@
+
 local TARGET_GAME_ID = 10230942274
+
+if _G.RagdollAnchorGUICleanup then
+    _G.RagdollAnchorGUICleanup()
+    _G.RagdollAnchorGUICleanup = nil
+end
+
 if game.GameId ~= TARGET_GAME_ID then
-return
+    return
 end
 
 local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
 local CollectionService = game:GetService("CollectionService")
 local RunService = game:GetService("RunService")
-
-if _G.RagdollAnchorGUICleanup then
-    _G.RagdollAnchorGUICleanup()
-    _G.RagdollAnchorGUICleanup = nil
-end
 
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
