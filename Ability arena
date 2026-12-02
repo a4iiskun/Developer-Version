@@ -1,4 +1,3 @@
-
 local TARGET_GAME_ID = 10230942274
 
 if _G.RagdollAnchorGUICleanup then
