@@ -1,5 +1,9 @@
 local TARGET_GAME_ID = 10230942274
 
+if game.GameId ~= TARGET_GAME_ID then
+    return
+end
+
 if _G.RagdollAnchorGUICleanup then
     _G.RagdollAnchorGUICleanup()
     _G.RagdollAnchorGUICleanup = nil
