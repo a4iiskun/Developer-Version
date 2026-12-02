@@ -1151,20 +1151,22 @@ if autoDigEnabled then
 local CurrentLoopId = autoDigLoopId
 
 task.spawn(function()
-while autoDigEnabled and autoDigLoopId == CurrentLoopId do
+while autoDigEnabled and autoDigLoopId == CurrentLoopId and gui.Parent do
 local Character = player.Character
 local Root = Character and Character:FindFirstChild("HumanoidRootPart")
 
-if Root then
+if Root and Root.Parent then
 local ForwardPosition = Root.Position + Root.CFrame.LookVector * 5 + Vector3.new(0, 2, 0)
 
+pcall(function()
 DigEvent:FireServer(
 ForwardPosition,
 Direction
 )
+end)
 end
 
-task.wait(0.01)
+task.wait(0.05)
 end
 end)
 end
