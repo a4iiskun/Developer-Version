@@ -115,6 +115,13 @@ and saturation >= 0.35
 and value >= 0.55
 end
 
+local function isRed(color)
+local hue, saturation, value = color:ToHSV()
+return (hue <= 0.04 or hue >= 0.95)
+and saturation >= 0.35
+and value >= 0.45
+end
+
 local function isGuiObjectVisible(object)
 local current = object
 while current do
@@ -141,6 +148,30 @@ end
 end
 if ancestor.BackgroundTransparency < 0.7 then
 if isYellow(ancestor.BackgroundColor3) then
+return true
+end
+end
+end
+ancestor = ancestor.Parent
+end
+return false
+end
+
+local function isMoodButtonRed(timeObject)
+local ancestor = timeObject.Parent
+for _ = 1, 8 do
+if not ancestor then
+break
+end
+if ancestor:IsA("GuiObject") then
+local stroke = ancestor:FindFirstChildOfClass("UIStroke")
+if stroke and stroke.Transparency < 0.7 then
+if isRed(stroke.Color) then
+return true
+end
+end
+if ancestor.BackgroundTransparency < 0.7 then
+if isRed(ancestor.BackgroundColor3) then
 return true
 end
 end
@@ -187,7 +218,7 @@ continue
 end
 local text = string.gsub(object.Text, "^%s*(.-)%s*$", "%1")
 if string.match(text, "^%d%d:%d%d$") then
-if isMoodButtonYellow(object) then
+if isMoodButtonYellow(object) or isMoodButtonRed(object) then
 return true
 end
 end
