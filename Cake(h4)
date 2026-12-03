@@ -81,11 +81,10 @@ local promptOriginalDurations = {}
 local flushProcessing = {}
 local flushVisiblePrompts = {}
 local SELL_TARGET_POSITION = Vector3.new(674, 2, -23)
-local SELL_TARGET_RADIUS = 15
+local SELL_TARGET_RADIUS = 5
 local postSellBusy = false
 local postSellLastClick = 0
 local cakeCheckLoopId = 0
-local isRejoining = false
 
 local TargetMaps = {
 ["strawberry cream"] = Vector3.new(-55, 397, -100),
@@ -107,28 +106,91 @@ local function getActiveTargetMaps()
 return TargetMaps
 end
 
+local function isYellow(color)
+local hue, saturation, value = color:ToHSV()
+return hue >= 0.09
+and hue <= 0.18
+and saturation >= 0.35
+and value >= 0.55
+end
+
+local function isGuiObjectVisible(object)
+local current = object
+while current do
+if current:IsA("GuiObject") and not current.Visible then
+return false
+end
+current = current.Parent
+end
+return true
+end
+
+local function isMoodButtonYellow(timeObject)
+local ancestor = timeObject.Parent
+for _ = 1, 8 do
+if not ancestor then
+break
+end
+if ancestor:IsA("GuiObject") then
+local stroke = ancestor:FindFirstChildOfClass("UIStroke")
+if stroke and stroke.Transparency < 0.7 then
+if isYellow(stroke.Color) then
+return true
+end
+end
+if ancestor.BackgroundTransparency < 0.7 then
+if isYellow(ancestor.BackgroundColor3) then
+return true
+end
+end
+end
+ancestor = ancestor.Parent
+end
+return false
+end
+
 local function isExcitedMood()
-local targets = {ReplicatedStorage, workspace}
+local roots = {playerGui}
+local okCore, coreGui = pcall(function()
+return game:GetService("CoreGui")
+end)
+if okCore and coreGui then
+table.insert(roots, coreGui)
+if typeof(gethui) == "function" then
+local okHui, hui = pcall(gethui)
+if okHui and hui and hui ~= coreGui then
+table.insert(roots, hui)
+end
+end
+end
 
-for _, container in ipairs(targets) do
-for attrName, attrVal in pairs(container:GetAttributes()) do
-if string.lower(tostring(attrName)):find("mood")
-and string.lower(tostring(attrVal)) == "excited" then
+for _, root in ipairs(roots) do
+if root and root.Parent then
+local okDesc, descendants = pcall(function()
+return root:GetDescendants()
+end)
+if okDesc and descendants then
+for _, object in ipairs(descendants) do
+if object.Name == "BattleScriptGUI" or object:FindFirstAncestor("BattleScriptGUI") then
+continue
+end
+if not (
+object:IsA("TextLabel")
+or object:IsA("TextButton")
+or object:IsA("TextBox")
+) then
+continue
+end
+if not isGuiObjectVisible(object) then
+continue
+end
+local text = string.gsub(object.Text, "^%s*(.-)%s*$", "%1")
+if string.match(text, "^%d%d:%d%d$") then
+if isMoodButtonYellow(object) then
 return true
 end
 end
-
-for _, obj in ipairs(container:GetDescendants()) do
-if obj:IsA("StringValue") and string.lower(obj.Name):find("mood") then
-if string.lower(obj.Value) == "excited" then
-return true
 end
-end
-
-local moodAttr = obj:GetAttribute("Mood") or obj:GetAttribute("mood")
-
-if moodAttr and string.lower(tostring(moodAttr)) == "excited" then
-return true
 end
 end
 end
@@ -203,11 +265,6 @@ return queue_on_teleport or (syn and syn.queue_on_teleport) or (fluxus and fluxu
 end
 
 local function rejoinAutoPosition()
-if isRejoining then
-return
-end
-isRejoining = true
-
 local data = nil
 local queue = getQueueTeleport()
 
@@ -484,13 +541,6 @@ end
 forceUnsitAndTeleport(returnCFrame, function()
 return fiveSecCrumbWatchId == currentWatchId and gui.Parent
 end)
-task.delay(0.3, function()
-if fiveSecCrumbWatchId == currentWatchId and gui.Parent then
-forceUnsitAndTeleport(returnCFrame, function()
-return fiveSecCrumbWatchId == currentWatchId and gui.Parent
-end)
-end
-end)
 end)
 end
 
@@ -736,20 +786,8 @@ end
 text = string.lower(text)
 
 if string.find(text, "sell all", 1, true)
-or string.find(text, "sell everything", 1, true)
-or string.find(text, "sell", 1, true) then
-local isVisible = obj.Visible
-if isVisible then
-local parentObj = obj.Parent
-while parentObj and parentObj ~= playerGui do
-if parentObj:IsA("GuiObject") and not parentObj.Visible then
-isVisible = false
-break
-end
-parentObj = parentObj.Parent
-end
-end
-if isVisible then
+or string.find(text, "sell everything", 1, true) then
+if obj.Visible and obj.Active then
 return obj
 end
 end
@@ -764,16 +802,13 @@ if not button or not button.Parent then
 return
 end
 
-if not button.Visible then
+if not button.Visible or not button.Active then
 return
 end
 
 if typeof(firesignal) == "function" then
 pcall(function()
 firesignal(button.Activated)
-end)
-pcall(function()
-firesignal(button.MouseButton1Click)
 end)
 end
 end
@@ -783,7 +818,7 @@ task.wait(0.8)
 local startClock = os.clock()
 local clickedOnce = false
 while autoSellEnabled and sellCycleActive and sellReturnId == expectedId and os.clock() - startClock < 10 do
-if (isInSellRange() or os.clock() - startClock >= 1.5) and not postSellBusy and os.clock() - postSellLastClick >= 0.6 then
+if isInSellRange() and not postSellBusy and os.clock() - postSellLastClick >= 0.6 then
 local success, button = pcall(findSellGuiButton)
 if success and button then
 postSellBusy = true
@@ -792,12 +827,8 @@ clickedOnce = true
 pcall(function()
 clickSellGuiButton(button)
 end)
-task.wait(0.35)
+task.wait(0.25)
 postSellBusy = false
-if clickedOnce then
-task.wait(0.4)
-break
-end
 end
 end
 task.wait(0.15)
@@ -896,6 +927,16 @@ if sellAllReturnConnection then
 sellAllReturnConnection:Disconnect()
 sellAllReturnConnection = nil
 end
+
+if SellAllEvent:IsA("RemoteEvent") then
+sellAllReturnConnection = SellAllEvent.OnClientEvent:Connect(function()
+if sellReturnId == currentId and sellReturnCFrame then
+task.delay(0.15, function()
+returnFromSellPosition(currentId)
+end)
+end
+end)
+end
 end
 
 task.defer(function()
@@ -926,11 +967,11 @@ if typeof(hookmetamethod) == "function" then
 local oldNamecall
 oldNamecall = hookmetamethod(game, "__namecall", function(self, ...)
 local method = getnamecallmethod()
-if self == SellAllEvent and (method == "FireServer" or method == "InvokeServer") and sellCycleActive and sellReturnCFrame then
+if self == SellAllEvent and (method == "FireServer" or method == "InvokeServer") and sellReturnCFrame then
 local currentId = sellReturnId
 task.defer(function()
-task.wait(0.6)
-if autoSellEnabled and sellCycleActive and sellReturnId == currentId and sellReturnCFrame then
+task.wait(0.15)
+if sellReturnId == currentId and sellReturnCFrame then
 returnFromSellPosition(currentId)
 end
 end)
@@ -1257,6 +1298,7 @@ local CurrentLoopId = autoPositionLoopId
 
 task.spawn(function()
 local missingSince = nil
+local excitedMissingSince = nil
 local notificationSent = false
 local activeMapName = nil
 local lastCheckClock = os.clock()
@@ -1264,6 +1306,18 @@ local lastCheckClock = os.clock()
 while autoPositionEnabled and autoPositionLoopId == CurrentLoopId and gui.Parent do
 local detectedMap, targetPosition = getTargetMap()
 local nowClock = os.clock()
+
+local excitedOk, excitedDetected = pcall(isExcitedMood)
+if excitedOk and excitedDetected then
+excitedMissingSince = nil
+else
+if not excitedMissingSince then
+excitedMissingSince = nowClock
+elseif nowClock - excitedMissingSince >= 3 then
+rejoinAutoPosition()
+break
+end
+end
 
 if nowClock - lastCheckClock >= 60 then
 lastCheckClock = nowClock
@@ -1823,32 +1877,6 @@ pcall(function()
 isCurrentCakeInList()
 end)
 task.wait(1)
-end
-end)
-
-task.spawn(function()
-local moodNotExcitedSince = nil
-
-while gui.Parent do
-if isRejoining then
-break
-end
-
-local ok, excited = pcall(isExcitedMood)
-local nowClock = os.clock()
-
-if ok and excited then
-moodNotExcitedSince = nil
-else
-if not moodNotExcitedSince then
-moodNotExcitedSince = nowClock
-elseif nowClock - moodNotExcitedSince >= 3 then
-rejoinAutoPosition()
-break
-end
-end
-
-task.wait(0.5)
 end
 end)
 
