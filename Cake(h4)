@@ -85,7 +85,7 @@ local SELL_TARGET_RADIUS = 5
 local postSellBusy = false
 local postSellLastClick = 0
 local cakeCheckLoopId = 0
-local excitedTenSecLoopId = 0
+local moodWatchLoopId = 0
 
 local TargetMaps = {
 ["strawberry cream"] = Vector3.new(-55, 397, -100),
@@ -181,7 +181,7 @@ end
 return false
 end
 
-local function isExcitedMood()
+local function isAngryOrExcitedMood()
 local roots = {playerGui}
 local okCore, coreGui = pcall(function()
 return game:GetService("CoreGui")
@@ -228,6 +228,10 @@ end
 end
 
 return false
+end
+
+local function isExcitedMood()
+return isAngryOrExcitedMood()
 end
 
 local function canUseFileIO()
@@ -1913,19 +1917,25 @@ task.wait(1)
 end
 end)
 
-excitedTenSecLoopId += 1
-local currentExcitedTenSecId = excitedTenSecLoopId
+moodWatchLoopId += 1
+local currentMoodWatchId = moodWatchLoopId
 task.spawn(function()
-while excitedTenSecLoopId == currentExcitedTenSecId and gui.Parent do
-task.wait(10)
-if excitedTenSecLoopId ~= currentExcitedTenSecId or not gui.Parent then
+task.wait(3)
+local nonTargetMoodSince = nil
+while moodWatchLoopId == currentMoodWatchId and gui.Parent do
+local ok, validMood = pcall(isAngryOrExcitedMood)
+if ok and validMood then
+nonTargetMoodSince = nil
+else
+local now = os.clock()
+if not nonTargetMoodSince then
+nonTargetMoodSince = now
+elseif now - nonTargetMoodSince >= 10 then
+pcall(rejoinAutoPosition)
 break
 end
-local okExcited, excitedNow = pcall(isExcitedMood)
-if okExcited and not excitedNow then
-rejoinAutoPosition()
-break
 end
+task.wait(0.25)
 end
 end)
 
