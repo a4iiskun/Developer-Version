@@ -116,19 +116,14 @@ return true
 end
 end
 for _, obj in ipairs(container:GetDescendants()) do
-if obj:IsA("ValueBase") and string.lower(obj.Name):find("mood") then
-if string.lower(tostring(obj.Value)) == "excited" then
+if obj:IsA("StringValue") and string.lower(obj.Name):find("mood") then
+if string.lower(obj.Value) == "excited" then
 return true
 end
 end
 local moodAttr = obj:GetAttribute("Mood") or obj:GetAttribute("mood")
 if moodAttr and string.lower(tostring(moodAttr)) == "excited" then
 return true
-end
-for aName, aVal in pairs(obj:GetAttributes()) do
-if string.lower(tostring(aName)):find("mood") and string.lower(tostring(aVal)) == "excited" then
-return true
-end
 end
 end
 end
@@ -215,11 +210,17 @@ data = player.Character:GetPivot()
 end
 
 if #Players:GetPlayers() <= 1 then
-player:Kick("\nRejoining...")
-task.wait(0.3)
+pcall(function()
 TeleportService:Teleport(game.PlaceId, player, data)
+end)
+task.wait(0.3)
+pcall(function()
+player:Kick("\nRejoining...")
+end)
 else
+pcall(function()
 TeleportService:TeleportToPlaceInstance(game.PlaceId, game.JobId, player, nil, data)
+end)
 end
 end
 
