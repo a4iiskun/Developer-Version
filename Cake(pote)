@@ -1,0 +1,1797 @@
+local TARGET_GAME_ID = 10533638982
+if game.GameId ~= TARGET_GAME_ID then
+return
+end
+
+local Players = game:GetService("Players")
+local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
+local ProximityPromptService = game:GetService("ProximityPromptService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local StarterGui = game:GetService("StarterGui")
+local TeleportService = game:GetService("TeleportService")
+local VirtualInputManager = game:GetService("VirtualInputManager")
+local HttpService = game:GetService("HttpService")
+local RunService = game:GetService("RunService")
+
+local player = Players.LocalPlayer
+local playerGui = player:WaitForChild("PlayerGui")
+local DigEvent = ReplicatedStorage.Remotes.DigRequest
+local DisplayEvent = ReplicatedStorage.Remotes.AutoDisplay
+local SellAllEvent = ReplicatedStorage.Remotes.SellAll
+local NotifyEvent = ReplicatedStorage.Remotes.Notify
+local WarpEvent = ReplicatedStorage.Remotes.WarpRequest
+local BagFullPopupEvent = ReplicatedStorage.Remotes.BagFullPopup
+local CrumbGainEvent = ReplicatedStorage.Remotes.CrumbGain
+
+if playerGui:FindFirstChild("BattleScriptGUI") then
+playerGui.BattleScriptGUI:Destroy()
+end
+
+local SETTINGS_FILE = "BattleScriptGUI_Settings_" .. tostring(TARGET_GAME_ID) .. "_10653023409.json"
+
+local autoFarmEnabled = false
+local autoFarmPackDelayId = 0
+local lastWarpFiredClock = os.clock()
+local warpWatchdogLoopId = 0
+local WARP_TIMEOUT_SECONDS = 500
+local lastCrumbGainClock = os.clock()
+local crumbWatchdogLoopId = 0
+local CRUMB_GAIN_TIMEOUT_SECONDS = 30
+local lastWarpReturnCFrame = nil
+local lastWarpReturnId = 0
+local crumbReceivedSinceWarp = true
+local autoDigEnabled = false
+local autoDigLoopId = 0
+local autoToiletEnabled = false
+local autoSellEnabled = false
+local wsupEnabled = false
+local infJumpEnabled = false
+local nccamEnabled = false
+local setCamEnabled = false
+local setCamLoopId = 0
+local originalMinZoomDistance = player.CameraMinZoomDistance
+local originalCameraType = nil
+local autoPositionEnabled = false
+local autoPositionLoopId = 0
+local autoPackEnabled = false
+local autoPackLoopId = 0
+local autoPackOriginPos = nil
+local AUTO_PACK_RADIUS = 10
+local activeTouchCount = 0
+local originalOcclusionMode = player.DevCameraOcclusionMode
+local lastJumpReq = 0
+local Direction = Vector3.new(0.68324971199035645, -0.41061931848526001, 0.60378938913345337)
+local toiletReturnCFrame = nil
+local toiletReturnId = 0
+local toiletSitConnection = nil
+local toiletSitPropConnection = nil
+local toiletVerifyId = 0
+local sellReturnCFrame = nil
+local sellReturnId = 0
+local sellAllReturnConnection = nil
+local sellCycleActive = false
+local lastSellTriggerClock = 0
+local sellWarpStartClock = 0
+local sellCompletedSignalReceived = false
+local sellVerifyId = 0
+local RETURN_CHECK_RADIUS = 6
+local RETURN_MISSING_THRESHOLD = 3
+local promptOriginalDurations = {}
+local flushProcessing = {}
+local flushVisiblePrompts = {}
+local SELL_TARGET_POSITION = Vector3.new(674, 2, -23)
+local SELL_TARGET_RADIUS = 5
+local postSellBusy = false
+local postSellLastClick = 0
+local cakeCheckLoopId = 0
+
+local User10653023409TargetMaps = {
+["ハニーパンケーキ"] = Vector3.new(40, 251, 15),
+["ティラミス"] = Vector3.new(153, 259, 108),
+["レモンタルト"] = Vector3.new(41, 179, -30),
+["いちご生クリーム"] = Vector3.new(79, 395, 13),
+["ウィンタースノーケーキ"] = Vector3.new(166, 395, 44),
+["ブルーベリーチーズケーキ"] = Vector3.new(7, 199, -43),
+["honey pancakes"] = Vector3.new(40, 251, 15),
+["tiramisu"] = Vector3.new(153, 259, 108),
+["lemon tart"] = Vector3.new(41, 179, -30),
+["strawberry cream"] = Vector3.new(79, 395, 13),
+["winter snow cake"] = Vector3.new(166, 395, 44),
+["blueberry cheesecake"] = Vector3.new(7, 199, -43)
+}
+
+local TargetMaps = User10653023409TargetMaps
+
+local function getActiveTargetMaps()
+return User10653023409TargetMaps
+end
+
+local function canUseFileIO()
+return typeof(writefile) == "function" and typeof(readfile) == "function" and typeof(isfile) == "function"
+end
+
+local function buildSettingsTable()
+return {
+autoDig = autoDigEnabled,
+autoSell = autoSellEnabled,
+autoToilet = autoToiletEnabled,
+wsup = wsupEnabled,
+infJump = infJumpEnabled,
+nccam = nccamEnabled,
+setCam = setCamEnabled,
+autoPosition = autoPositionEnabled,
+autoPack = autoPackEnabled
+}
+end
+
+local function saveSettings()
+if not canUseFileIO() then
+return
+end
+
+pcall(function()
+local encoded = HttpService:JSONEncode(buildSettingsTable())
+writefile(SETTINGS_FILE, encoded)
+end)
+end
+
+local function loadSettings()
+if not canUseFileIO() then
+return nil
+end
+
+local ok, result = pcall(function()
+if not isfile(SETTINGS_FILE) then
+return nil
+end
+local content = readfile(SETTINGS_FILE)
+if typeof(content) ~= "string" or content == "" then
+return nil
+end
+local decoded = HttpService:JSONDecode(content)
+if typeof(decoded) ~= "table" then
+return nil
+end
+return decoded
+end)
+
+if ok then
+return result
+end
+return nil
+end
+
+local function getSavedBool(tbl, key, defaultValue)
+if typeof(tbl) == "table" and typeof(tbl[key]) == "boolean" then
+return tbl[key]
+end
+return defaultValue
+end
+
+local function getQueueTeleport()
+return queue_on_teleport or (syn and syn.queue_on_teleport) or (fluxus and fluxus.queue_on_teleport)
+end
+
+local function rejoinAutoPosition()
+local data = nil
+local queue = getQueueTeleport()
+
+if queue and player.Character then
+data = player.Character:GetPivot()
+end
+
+if #Players:GetPlayers() <= 1 then
+player:Kick("\nRejoining...")
+task.wait(0.3)
+TeleportService:Teleport(game.PlaceId, player, data)
+else
+TeleportService:TeleportToPlaceInstance(game.PlaceId, game.JobId, player, nil, data)
+end
+end
+
+local function normalizeMapName(name)
+local normalized = string.lower(name)
+normalized = string.gsub(normalized, "%s+", " ")
+normalized = string.gsub(normalized, "^%s*(.-)%s*$", "%1")
+normalized = string.gsub(normalized, " cake$", "")
+return normalized
+end
+
+local function getTargetMap()
+for _, object in ipairs(playerGui:GetDescendants()) do
+if object:IsA("TextLabel") or object:IsA("TextButton") or object:IsA("TextBox") then
+if object.Visible then
+local isVisible = true
+local parentObject = object.Parent
+
+while parentObject and parentObject ~= playerGui do
+if parentObject:IsA("GuiObject") and not parentObject.Visible then
+isVisible = false
+break
+end
+parentObject = parentObject.Parent
+end
+
+if isVisible then
+local text = normalizeMapName(object.Text)
+
+for mapName, targetPosition in pairs(TargetMaps) do
+local normalizedName = normalizeMapName(mapName)
+if text == normalizedName then
+return mapName, targetPosition
+end
+end
+end
+end
+end
+end
+
+return nil, nil
+end
+
+local function isCurrentCakeInList()
+local activeMaps = getActiveTargetMaps()
+
+for _, object in ipairs(playerGui:GetDescendants()) do
+if object:IsA("TextLabel") or object:IsA("TextButton") or object:IsA("TextBox") then
+if object.Visible then
+local isVisible = true
+local parentObject = object.Parent
+
+while parentObject and parentObject ~= playerGui do
+if parentObject:IsA("GuiObject") and not parentObject.Visible then
+isVisible = false
+break
+end
+parentObject = parentObject.Parent
+end
+
+if isVisible then
+local normalizedText = normalizeMapName(object.Text)
+if normalizedText ~= "" then
+for mapName in pairs(activeMaps) do
+if normalizedText == normalizeMapName(mapName) then
+return true, mapName
+end
+end
+end
+end
+end
+end
+end
+
+return false, nil
+end
+
+local function applyPromptDuration(prompt)
+if not prompt:IsA("ProximityPrompt") then
+return
+end
+if promptOriginalDurations[prompt] == nil then
+promptOriginalDurations[prompt] = prompt.HoldDuration
+end
+if autoToiletEnabled then
+prompt.HoldDuration = 0
+else
+prompt.HoldDuration = promptOriginalDurations[prompt]
+end
+end
+
+local function restoreAllPromptDurations()
+for prompt, origDuration in pairs(promptOriginalDurations) do
+if prompt and prompt.Parent then
+prompt.HoldDuration = origDuration
+end
+end
+end
+
+for _, inst in ipairs(game:GetDescendants()) do
+if inst:IsA("ProximityPrompt") and promptOriginalDurations[inst] == nil then
+promptOriginalDurations[inst] = inst.HoldDuration
+end
+end
+
+game.DescendantAdded:Connect(function(inst)
+if inst:IsA("ProximityPrompt") then
+task.defer(function()
+if inst and inst.Parent then
+if promptOriginalDurations[inst] == nil then
+promptOriginalDurations[inst] = inst.HoldDuration
+end
+if autoToiletEnabled then
+inst.HoldDuration = 0
+end
+end
+end)
+end
+end)
+
+local function isFlushToiletPrompt(prompt)
+return prompt:IsA("ProximityPrompt")
+and prompt.ActionText == "Flush"
+and prompt.ObjectText == "Toilet"
+end
+
+local function activateFlushToiletPrompt(prompt)
+if not autoToiletEnabled or not isFlushToiletPrompt(prompt) then
+return
+end
+
+if flushProcessing[prompt] then
+return
+end
+
+flushProcessing[prompt] = true
+
+task.spawn(function()
+local startTime = os.clock()
+
+while autoToiletEnabled
+and flushVisiblePrompts[prompt]
+and prompt.Parent
+and prompt.Enabled
+and isFlushToiletPrompt(prompt)
+and os.clock() - startTime < 2 do
+
+local remaining = 2 - (os.clock() - startTime)
+
+prompt:InputHoldBegin()
+task.wait(math.min(math.max(prompt.HoldDuration, 0.05), remaining))
+prompt:InputHoldEnd()
+
+if os.clock() - startTime < 2 then
+task.wait(math.min(0.1, 2 - (os.clock() - startTime)))
+end
+end
+
+if prompt.Parent then
+prompt:InputHoldEnd()
+end
+
+flushProcessing[prompt] = nil
+end)
+end
+
+local function triggerVisibleFlushPrompts()
+if not autoToiletEnabled then
+return
+end
+for prompt in pairs(flushVisiblePrompts) do
+if prompt and prompt.Parent then
+activateFlushToiletPrompt(prompt)
+end
+end
+end
+
+ProximityPromptService.PromptShown:Connect(function(prompt)
+if isFlushToiletPrompt(prompt) then
+flushVisiblePrompts[prompt] = true
+if toiletReturnCFrame and autoToiletEnabled then
+activateFlushToiletPrompt(prompt)
+end
+end
+end)
+
+ProximityPromptService.PromptHidden:Connect(function(prompt)
+flushVisiblePrompts[prompt] = nil
+end)
+
+local function clearToiletSitConnection()
+if toiletSitConnection then
+toiletSitConnection:Disconnect()
+toiletSitConnection = nil
+end
+if toiletSitPropConnection then
+toiletSitPropConnection:Disconnect()
+toiletSitPropConnection = nil
+end
+end
+
+local function forceUnsitAndTeleport(targetCFrame, isValidFn)
+if typeof(targetCFrame) ~= "CFrame" then
+return
+end
+
+local endClock = os.clock() + 1
+
+while os.clock() < endClock do
+if typeof(isValidFn) == "function" and not isValidFn() then
+break
+end
+
+local currentChar = player.Character
+local currentHum = currentChar and currentChar:FindFirstChildOfClass("Humanoid")
+local currentRoot = currentChar and currentChar:FindFirstChild("HumanoidRootPart")
+
+if currentHum then
+pcall(function()
+currentHum.Sit = false
+if currentHum:GetState() == Enum.HumanoidStateType.Seated then
+currentHum:ChangeState(Enum.HumanoidStateType.GettingUp)
+end
+end)
+end
+
+if currentChar and currentChar.Parent and currentRoot and currentRoot.Parent then
+pcall(function()
+currentRoot.AssemblyLinearVelocity = Vector3.zero
+currentRoot.AssemblyAngularVelocity = Vector3.zero
+currentRoot.CFrame = targetCFrame
+end)
+end
+
+task.wait()
+end
+end
+
+local function schedulePostWarpCrumbRetry(returnCFrame)
+if typeof(returnCFrame) ~= "CFrame" then
+return
+end
+
+lastWarpReturnCFrame = returnCFrame
+lastWarpReturnId += 1
+local activeWarpId = lastWarpReturnId
+crumbReceivedSinceWarp = false
+
+task.delay(10, function()
+if lastWarpReturnId ~= activeWarpId or not gui.Parent then
+return
+end
+if crumbReceivedSinceWarp then
+return
+end
+local targetCFrame = lastWarpReturnCFrame
+lastWarpReturnCFrame = nil
+if typeof(targetCFrame) == "CFrame" then
+forceUnsitAndTeleport(targetCFrame, function()
+return lastWarpReturnId == activeWarpId and gui.Parent
+end)
+end
+end)
+end
+
+local function isCharacterNearCFrame(targetCFrame, radius)
+if typeof(targetCFrame) ~= "CFrame" then
+return true
+end
+local char = player.Character
+local root = char and char:FindFirstChild("HumanoidRootPart")
+if not char or not char.Parent or not root or not root.Parent then
+return false
+end
+return (root.Position - targetCFrame.Position).Magnitude <= radius
+end
+
+local function startToiletReturnRetryWatcher(targetCFrame, activeId)
+toiletVerifyId += 1
+local currentVerifyId = toiletVerifyId
+
+task.spawn(function()
+task.wait(1.05)
+local missingSince = nil
+
+while toiletVerifyId == currentVerifyId and autoToiletEnabled and toiletReturnId == activeId and gui.Parent do
+if isCharacterNearCFrame(targetCFrame, RETURN_CHECK_RADIUS) then
+missingSince = nil
+else
+if not missingSince then
+missingSince = os.clock()
+elseif os.clock() - missingSince >= RETURN_MISSING_THRESHOLD then
+forceUnsitAndTeleport(targetCFrame, function()
+return toiletVerifyId == currentVerifyId and autoToiletEnabled and toiletReturnId == activeId
+end)
+if autoPackEnabled then
+local currentChar = player.Character
+local currentRoot = currentChar and currentChar:FindFirstChild("HumanoidRootPart")
+if currentChar and currentChar.Parent and currentRoot and currentRoot.Parent then
+autoPackOriginPos = currentRoot.Position
+end
+end
+break
+end
+end
+task.wait(0.25)
+end
+end)
+end
+
+local function startSellReturnRetryWatcher(targetCFrame, activeId)
+sellVerifyId += 1
+local currentVerifyId = sellVerifyId
+
+task.spawn(function()
+task.wait(1.05)
+local missingSince = nil
+
+while sellVerifyId == currentVerifyId and sellReturnId == activeId and gui.Parent do
+if isCharacterNearCFrame(targetCFrame, RETURN_CHECK_RADIUS) then
+missingSince = nil
+else
+if not missingSince then
+missingSince = os.clock()
+elseif os.clock() - missingSince >= RETURN_MISSING_THRESHOLD then
+forceUnsitAndTeleport(targetCFrame, function()
+return sellVerifyId == currentVerifyId and sellReturnId == activeId
+end)
+if autoPackEnabled then
+local currentChar = player.Character
+local currentRoot = currentChar and currentChar:FindFirstChild("HumanoidRootPart")
+if currentChar and currentChar.Parent and currentRoot and currentRoot.Parent then
+autoPackOriginPos = currentRoot.Position
+end
+end
+break
+end
+end
+task.wait(0.25)
+end
+end)
+end
+
+local function returnFromToiletPosition(expectedId)
+if not autoToiletEnabled then return end
+if expectedId and toiletReturnId ~= expectedId then return end
+if not toiletReturnCFrame then return end
+
+local targetCFrame = toiletReturnCFrame
+local activeId = toiletReturnId
+toiletReturnCFrame = nil
+clearToiletSitConnection()
+
+forceUnsitAndTeleport(targetCFrame, function()
+return autoToiletEnabled and toiletReturnId == activeId
+end)
+
+if autoToiletEnabled and toiletReturnId == activeId then
+startToiletReturnRetryWatcher(targetCFrame, activeId)
+end
+end
+
+local function scheduleToiletReturn(expectedId)
+if not autoToiletEnabled then return end
+if toiletReturnId ~= expectedId or not toiletReturnCFrame then return end
+
+clearToiletSitConnection()
+task.delay(3, function()
+returnFromToiletPosition(expectedId)
+end)
+end
+
+local function bindToiletSitReturn(expectedId)
+clearToiletSitConnection()
+
+local char = player.Character
+local hum = char and char:FindFirstChildOfClass("Humanoid")
+if not hum then return end
+
+local function tryTriggerSit()
+if not autoToiletEnabled then
+clearToiletSitConnection()
+return
+end
+if toiletReturnId ~= expectedId or not toiletReturnCFrame then
+clearToiletSitConnection()
+return
+end
+if hum.Sit or hum:GetState() == Enum.HumanoidStateType.Seated then
+scheduleToiletReturn(expectedId)
+end
+end
+
+if hum.Sit or hum:GetState() == Enum.HumanoidStateType.Seated then
+tryTriggerSit()
+return
+end
+
+toiletSitConnection = hum.StateChanged:Connect(function(_, newState)
+if newState == Enum.HumanoidStateType.Seated then
+tryTriggerSit()
+end
+end)
+
+toiletSitPropConnection = hum:GetPropertyChangedSignal("Sit"):Connect(function()
+if hum.Sit then
+tryTriggerSit()
+end
+end)
+end
+
+local function returnFromSellPosition(expectedId)
+if expectedId and sellReturnId ~= expectedId then return end
+if not sellReturnCFrame then
+sellCycleActive = false
+return
+end
+
+local targetCFrame = sellReturnCFrame
+local activeId = sellReturnId
+sellReturnCFrame = nil
+sellCycleActive = false
+sellCompletedSignalReceived = false
+
+if sellAllReturnConnection then
+sellAllReturnConnection:Disconnect()
+sellAllReturnConnection = nil
+end
+
+forceUnsitAndTeleport(targetCFrame, function()
+return sellReturnId == activeId
+end)
+
+if sellReturnId == activeId then
+startSellReturnRetryWatcher(targetCFrame, activeId)
+end
+end
+
+local function isInSellRange()
+local character = player.Character
+if not character then
+return false
+end
+
+local rootPart = character:FindFirstChild("HumanoidRootPart")
+if not rootPart then
+return false
+end
+
+return (rootPart.Position - SELL_TARGET_POSITION).Magnitude <= SELL_TARGET_RADIUS
+end
+
+local function isGuiObjectActuallyVisible(obj)
+local current = obj
+while current and current ~= playerGui do
+if current:IsA("GuiObject") and not current.Visible then
+return false
+end
+current = current.Parent
+end
+return true
+end
+
+local function findSellGuiButton()
+for _, obj in ipairs(playerGui:GetDescendants()) do
+if obj:IsA("TextButton") or obj:IsA("ImageButton") then
+local text = ""
+
+if obj:IsA("TextButton") then
+text = obj.Text
+end
+
+if text == "" then
+for _, child in ipairs(obj:GetDescendants()) do
+if child:IsA("TextLabel") and child.Text ~= "" then
+text = child.Text
+break
+end
+end
+end
+
+text = string.lower(text)
+
+if string.find(text, "sell all", 1, true)
+or string.find(text, "sell everything", 1, true)
+or string.find(text, "sell", 1, true) then
+if obj.Visible and obj.Active and isGuiObjectActuallyVisible(obj) then
+return obj
+end
+end
+end
+end
+
+return nil
+end
+
+local function clickSellGuiButton(button)
+if not button or not button.Parent then
+return
+end
+
+if not button.Visible or not button.Active or not isGuiObjectActuallyVisible(button) then
+return
+end
+
+local fired = false
+if typeof(firesignal) == "function" then
+pcall(function()
+firesignal(button.Activated)
+fired = true
+end)
+pcall(function()
+firesignal(button.MouseButton1Click)
+fired = true
+end)
+end
+
+if not fired and typeof(getconnections) == "function" then
+pcall(function()
+for _, conn in ipairs(getconnections(button.Activated)) do
+if typeof(conn.Function) == "function" then
+conn.Function()
+end
+end
+end)
+end
+end
+
+local function runPostWarpSellLoop(expectedId)
+task.wait(0.8)
+local startClock = os.clock()
+local clickedCount = 0
+
+while autoSellEnabled and sellCycleActive and sellReturnId == expectedId and os.clock() - startClock < 10 do
+if sellCompletedSignalReceived and (os.clock() - sellWarpStartClock) >= 1.2 and clickedCount > 0 then
+break
+end
+
+if not postSellBusy and os.clock() - postSellLastClick >= 0.5 then
+local success, button = pcall(findSellGuiButton)
+if success and button then
+postSellBusy = true
+postSellLastClick = os.clock()
+clickedCount += 1
+pcall(function()
+clickSellGuiButton(button)
+end)
+task.wait(0.25)
+postSellBusy = false
+end
+end
+
+task.wait(0.15)
+end
+
+if sellReturnId == expectedId then
+if sellReturnCFrame then
+returnFromSellPosition(expectedId)
+else
+sellCycleActive = false
+end
+end
+end
+
+local function checkTooFullPayload(...)
+if not autoToiletEnabled then return end
+for i = 1, select("#", ...) do
+local arg = select(i, ...)
+if typeof(arg) == "table" and arg.key == "msg_too_full" then
+if toiletReturnCFrame then
+break
+end
+local char = player.Character
+local root = char and char:FindFirstChild("HumanoidRootPart")
+if char and char.Parent and root and root.Parent then
+toiletReturnId += 1
+toiletVerifyId += 1
+local currentId = toiletReturnId
+toiletReturnCFrame = root.CFrame
+bindToiletSitReturn(currentId)
+task.defer(function()
+if not autoToiletEnabled or toiletReturnId ~= currentId or not toiletReturnCFrame then return end
+local returnPos = toiletReturnCFrame
+lastWarpFiredClock = os.clock()
+WarpEvent:FireServer("toilet")
+schedulePostWarpCrumbRetry(returnPos)
+triggerVisibleFlushPrompts()
+task.delay(4, function()
+returnFromToiletPosition(currentId)
+end)
+end)
+end
+break
+end
+end
+end
+
+if typeof(getconnections) == "function" and typeof(hookfunction) == "function" then
+for _, Connection in getconnections(NotifyEvent.OnClientEvent) do
+if typeof(Connection.Function) == "function" then
+local old
+old = hookfunction(Connection.Function, function(...)
+checkTooFullPayload(...)
+return old(...)
+end)
+end
+end
+end
+
+NotifyEvent.OnClientEvent:Connect(function(...)
+checkTooFullPayload(...)
+end)
+
+local function triggerAutoSell()
+if not autoSellEnabled then return end
+local now = os.clock()
+if sellCycleActive then
+if now - lastSellTriggerClock < 1.2 then
+return
+end
+sellCycleActive = false
+sellReturnCFrame = nil
+sellCompletedSignalReceived = false
+sellReturnId += 1
+sellVerifyId += 1
+if sellAllReturnConnection then
+sellAllReturnConnection:Disconnect()
+sellAllReturnConnection = nil
+end
+end
+
+sellCycleActive = true
+sellCompletedSignalReceived = false
+lastSellTriggerClock = now
+sellWarpStartClock = now
+
+sellReturnId += 1
+sellVerifyId += 1
+local currentId = sellReturnId
+
+local char = player.Character
+local root = char and char:FindFirstChild("HumanoidRootPart")
+if char and char.Parent and root and root.Parent then
+if not sellReturnCFrame then
+sellReturnCFrame = root.CFrame
+end
+
+if sellAllReturnConnection then
+sellAllReturnConnection:Disconnect()
+sellAllReturnConnection = nil
+end
+
+if SellAllEvent:IsA("RemoteEvent") then
+sellAllReturnConnection = SellAllEvent.OnClientEvent:Connect(function()
+if sellReturnId == currentId and sellCycleActive then
+sellCompletedSignalReceived = true
+end
+end)
+end
+end
+
+task.defer(function()
+if not autoSellEnabled or sellReturnId ~= currentId then return end
+local returnPos = sellReturnCFrame
+lastWarpFiredClock = os.clock()
+WarpEvent:FireServer("sell")
+schedulePostWarpCrumbRetry(returnPos)
+task.spawn(function()
+for i = 1, 3 do
+if not autoSellEnabled or sellReturnId ~= currentId then break end
+pcall(function()
+DisplayEvent:InvokeServer("luck")
+end)
+if i < 3 then
+task.wait(0.1)
+end
+end
+end)
+task.spawn(function()
+runPostWarpSellLoop(currentId)
+end)
+end)
+end
+
+if typeof(hookmetamethod) == "function" then
+local oldNamecall
+oldNamecall = hookmetamethod(game, "__namecall", function(self, ...)
+local method = getnamecallmethod()
+if self == SellAllEvent and (method == "FireServer" or method == "InvokeServer") and sellCycleActive then
+sellCompletedSignalReceived = true
+end
+return oldNamecall(self, ...)
+end)
+end
+
+if typeof(getconnections) == "function" and typeof(hookfunction) == "function" then
+for _, Connection in getconnections(BagFullPopupEvent.OnClientEvent) do
+if typeof(Connection.Function) == "function" then
+local old
+old = hookfunction(Connection.Function, function(...)
+triggerAutoSell()
+return old(...)
+end)
+end
+end
+end
+
+BagFullPopupEvent.OnClientEvent:Connect(function()
+triggerAutoSell()
+end)
+
+if CrumbGainEvent:IsA("RemoteEvent") then
+CrumbGainEvent.OnClientEvent:Connect(function()
+lastCrumbGainClock = os.clock()
+crumbReceivedSinceWarp = true
+end)
+elseif CrumbGainEvent:IsA("RemoteFunction") then
+CrumbGainEvent.OnClientInvoke = function()
+lastCrumbGainClock = os.clock()
+crumbReceivedSinceWarp = true
+end
+end
+
+local function applyButtonStyle(button)
+button.BorderSizePixel = 0
+button.AutoButtonColor = false
+button.Font = Enum.Font.GothamMedium
+button.TextColor3 = Color3.fromRGB(235, 235, 235)
+
+local corner = Instance.new("UICorner")
+corner.CornerRadius = UDim.new(0, 4)
+corner.Parent = button
+
+local stroke = Instance.new("UIStroke")
+stroke.Color = Color3.fromRGB(58, 58, 58)
+stroke.Thickness = 1
+stroke.Parent = button
+end
+
+local gui = Instance.new("ScreenGui")
+gui.Name = "BattleScriptGUI"
+gui.ResetOnSpawn = false
+gui.Parent = playerGui
+gui.IgnoreGuiInset = false
+gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+gui.DisplayOrder = 999
+
+local openBtn = Instance.new("TextButton")
+openBtn.Parent = gui
+openBtn.Size = UDim2.new(0, 75, 0, 32)
+openBtn.Position = UDim2.new(0, 10, 0, 50)
+openBtn.Text = "OPEN"
+openBtn.BackgroundColor3 = Color3.fromRGB(42, 42, 42)
+openBtn.ZIndex = 50
+openBtn.TextSize = 14
+applyButtonStyle(openBtn)
+
+local frame = Instance.new("Frame")
+frame.Parent = gui
+frame.Size = UDim2.new(0, 240, 0, 225)
+frame.Position = UDim2.new(0, 95, 0, 50)
+frame.BackgroundColor3 = Color3.fromRGB(32, 32, 32)
+frame.Active = true
+frame.Draggable = true
+frame.Visible = false
+frame.ZIndex = 50
+
+local fCorner = Instance.new("UICorner")
+fCorner.CornerRadius = UDim.new(0, 4)
+fCorner.Parent = frame
+
+local fStroke = Instance.new("UIStroke")
+fStroke.Color = Color3.fromRGB(55, 55, 55)
+fStroke.Thickness = 1
+fStroke.Parent = frame
+
+local title = Instance.new("TextLabel")
+title.Parent = frame
+title.Size = UDim2.new(1, 0, 0, 42)
+title.BackgroundTransparency = 1
+title.Text = "Baka Pote🥰"
+title.TextColor3 = Color3.fromRGB(255, 255, 255)
+title.TextSize = 18
+title.Font = Enum.Font.GothamBold
+title.ZIndex = 51
+
+local scrollFrame = Instance.new("ScrollingFrame")
+scrollFrame.Parent = frame
+scrollFrame.Size = UDim2.new(1, -12, 0, 171)
+scrollFrame.Position = UDim2.new(0, 6, 0, 46)
+scrollFrame.BackgroundTransparency = 1
+scrollFrame.BorderSizePixel = 0
+scrollFrame.ScrollBarThickness = 4
+scrollFrame.ScrollBarImageColor3 = Color3.fromRGB(90, 90, 90)
+scrollFrame.CanvasSize = UDim2.new(0, 0, 0, 429)
+scrollFrame.ZIndex = 51
+
+local autoFarmBtn = Instance.new("TextButton")
+autoFarmBtn.Parent = scrollFrame
+autoFarmBtn.Size = UDim2.new(1, -10, 0, 36)
+autoFarmBtn.Position = UDim2.new(0, 4, 0, 2)
+autoFarmBtn.Text = "AutoFarm : OFF"
+autoFarmBtn.BackgroundColor3 = Color3.fromRGB(46, 46, 46)
+autoFarmBtn.TextSize = 14
+autoFarmBtn.ZIndex = 52
+applyButtonStyle(autoFarmBtn)
+
+local autoDigBtn = Instance.new("TextButton")
+autoDigBtn.Parent = scrollFrame
+autoDigBtn.Size = UDim2.new(1, -10, 0, 36)
+autoDigBtn.Position = UDim2.new(0, 4, 0, 45)
+autoDigBtn.Text = "AutoDig : OFF"
+autoDigBtn.BackgroundColor3 = Color3.fromRGB(46, 46, 46)
+autoDigBtn.TextSize = 14
+autoDigBtn.ZIndex = 52
+applyButtonStyle(autoDigBtn)
+
+local sellBtn = Instance.new("TextButton")
+sellBtn.Parent = scrollFrame
+sellBtn.Size = UDim2.new(1, -10, 0, 36)
+sellBtn.Position = UDim2.new(0, 4, 0, 88)
+sellBtn.Text = "Sell : OFF"
+sellBtn.BackgroundColor3 = Color3.fromRGB(46, 46, 46)
+sellBtn.TextSize = 14
+sellBtn.ZIndex = 52
+applyButtonStyle(sellBtn)
+
+local toiletBtn = Instance.new("TextButton")
+toiletBtn.Parent = scrollFrame
+toiletBtn.Size = UDim2.new(1, -10, 0, 36)
+toiletBtn.Position = UDim2.new(0, 4, 0, 131)
+toiletBtn.Text = "Toilet : OFF"
+toiletBtn.BackgroundColor3 = Color3.fromRGB(46, 46, 46)
+toiletBtn.TextSize = 14
+toiletBtn.ZIndex = 52
+applyButtonStyle(toiletBtn)
+
+local wsupBtn = Instance.new("TextButton")
+wsupBtn.Parent = scrollFrame
+wsupBtn.Size = UDim2.new(1, -10, 0, 36)
+wsupBtn.Position = UDim2.new(0, 4, 0, 174)
+wsupBtn.Text = "Wsup : OFF"
+wsupBtn.BackgroundColor3 = Color3.fromRGB(46, 46, 46)
+wsupBtn.TextSize = 14
+wsupBtn.ZIndex = 52
+applyButtonStyle(wsupBtn)
+
+local infJumpBtn = Instance.new("TextButton")
+infJumpBtn.Parent = scrollFrame
+infJumpBtn.Size = UDim2.new(1, -10, 0, 36)
+infJumpBtn.Position = UDim2.new(0, 4, 0, 217)
+infJumpBtn.Text = "Inf Jump : OFF"
+infJumpBtn.BackgroundColor3 = Color3.fromRGB(46, 46, 46)
+infJumpBtn.TextSize = 14
+infJumpBtn.ZIndex = 52
+applyButtonStyle(infJumpBtn)
+
+local nccamBtn = Instance.new("TextButton")
+nccamBtn.Parent = scrollFrame
+nccamBtn.Size = UDim2.new(1, -10, 0, 36)
+nccamBtn.Position = UDim2.new(0, 4, 0, 260)
+nccamBtn.Text = "nccam : OFF"
+nccamBtn.BackgroundColor3 = Color3.fromRGB(46, 46, 46)
+nccamBtn.TextSize = 14
+nccamBtn.ZIndex = 52
+applyButtonStyle(nccamBtn)
+
+local setCamBtn = Instance.new("TextButton")
+setCamBtn.Parent = scrollFrame
+setCamBtn.Size = UDim2.new(1, -10, 0, 36)
+setCamBtn.Position = UDim2.new(0, 4, 0, 303)
+setCamBtn.Text = "SetCam : OFF"
+setCamBtn.BackgroundColor3 = Color3.fromRGB(46, 46, 46)
+setCamBtn.TextSize = 14
+setCamBtn.ZIndex = 52
+applyButtonStyle(setCamBtn)
+
+local autoPositionBtn = Instance.new("TextButton")
+autoPositionBtn.Parent = scrollFrame
+autoPositionBtn.Size = UDim2.new(1, -10, 0, 36)
+autoPositionBtn.Position = UDim2.new(0, 4, 0, 346)
+autoPositionBtn.Text = "Auto Position : OFF"
+autoPositionBtn.BackgroundColor3 = Color3.fromRGB(46, 46, 46)
+autoPositionBtn.TextSize = 14
+autoPositionBtn.ZIndex = 52
+applyButtonStyle(autoPositionBtn)
+
+local autoPackBtn = Instance.new("TextButton")
+autoPackBtn.Parent = scrollFrame
+autoPackBtn.Size = UDim2.new(1, -10, 0, 36)
+autoPackBtn.Position = UDim2.new(0, 4, 0, 389)
+autoPackBtn.Text = "AutoPack : OFF"
+autoPackBtn.BackgroundColor3 = Color3.fromRGB(46, 46, 46)
+autoPackBtn.TextSize = 14
+autoPackBtn.ZIndex = 52
+applyButtonStyle(autoPackBtn)
+
+local systemMessage = Instance.new("Frame")
+systemMessage.Parent = gui
+systemMessage.AnchorPoint = Vector2.new(1, 1)
+systemMessage.Position = UDim2.new(1, 400, 1, -20)
+systemMessage.Size = UDim2.new(0, 300, 0, 65)
+systemMessage.BackgroundTransparency = 0.25
+systemMessage.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
+systemMessage.ZIndex = 60
+systemMessage.ClipsDescendants = true
+
+local uiCorner = Instance.new("UICorner")
+uiCorner.CornerRadius = UDim.new(0, 6)
+uiCorner.Parent = systemMessage
+
+local uiStroke = Instance.new("UIStroke")
+uiStroke.Parent = systemMessage
+uiStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+uiStroke.Color = Color3.fromRGB(200, 200, 200)
+uiStroke.Transparency = 0.7
+uiStroke.Thickness = 1
+
+local mainText = Instance.new("TextLabel")
+mainText.Parent = systemMessage
+mainText.BackgroundTransparency = 1
+mainText.Size = UDim2.new(1, -30, 0, 20)
+mainText.Position = UDim2.new(0, 15, 0, 12)
+mainText.RichText = true
+mainText.Text = "GUI was successfully executed <font size='12' color='#FFFFFF'>(Standard Version 2)</font>"
+mainText.TextColor3 = Color3.fromRGB(255, 255, 255)
+mainText.TextSize = 16
+mainText.Font = Enum.Font.SourceSansBold
+mainText.TextXAlignment = Enum.TextXAlignment.Left
+mainText.ZIndex = 61
+
+local subTextLeft = Instance.new("TextLabel")
+subTextLeft.Parent = systemMessage
+subTextLeft.BackgroundTransparency = 1
+subTextLeft.Size = UDim2.new(1, -30, 0, 20)
+subTextLeft.Position = UDim2.new(0, 15, 0, 34)
+subTextLeft.Text = "made by h1xn"
+subTextLeft.TextColor3 = Color3.fromRGB(255, 255, 255)
+subTextLeft.TextSize = 14
+subTextLeft.Font = Enum.Font.SourceSans
+subTextLeft.TextXAlignment = Enum.TextXAlignment.Left
+subTextLeft.ZIndex = 61
+
+local tween = TweenService:Create(
+systemMessage,
+TweenInfo.new(0.5, Enum.EasingStyle.Quint, Enum.EasingDirection.Out),
+{Position = UDim2.new(1, -20, 1, -20)}
+)
+tween:Play()
+
+task.delay(4, function()
+local tweenOut = TweenService:Create(
+systemMessage,
+TweenInfo.new(0.5, Enum.EasingStyle.Quint, Enum.EasingDirection.In),
+{Position = UDim2.new(1, 400, 1, -20)}
+)
+tweenOut:Play()
+end)
+
+local function SetAutoDig(Value, skipSave)
+autoDigEnabled = Value
+autoDigLoopId += 1
+
+autoDigBtn.Text = autoDigEnabled and "AutoDig : ON" or "AutoDig : OFF"
+autoDigBtn.BackgroundColor3 = autoDigEnabled
+and Color3.fromRGB(38, 55, 38)
+or Color3.fromRGB(46, 46, 46)
+
+if autoDigEnabled then
+local CurrentLoopId = autoDigLoopId
+
+task.spawn(function()
+while autoDigEnabled and autoDigLoopId == CurrentLoopId and gui.Parent do
+local Character = player.Character
+local Root = Character and Character:FindFirstChild("HumanoidRootPart")
+
+if Root and Root.Parent then
+local ForwardPosition = Root.Position + Root.CFrame.LookVector * 5 + Vector3.new(0, 2, 0)
+
+pcall(function()
+DigEvent:FireServer(
+ForwardPosition,
+Direction
+)
+end)
+end
+
+task.wait(0.05)
+end
+end)
+end
+
+if not skipSave then
+saveSettings()
+end
+end
+
+local function SetAutoPosition(Value, skipSave)
+autoPositionEnabled = Value
+autoPositionLoopId += 1
+
+autoPositionBtn.Text = autoPositionEnabled and "Auto Position : ON" or "Auto Position : OFF"
+autoPositionBtn.BackgroundColor3 = autoPositionEnabled
+and Color3.fromRGB(38, 55, 38)
+or Color3.fromRGB(46, 46, 46)
+
+if autoPositionEnabled then
+local CurrentLoopId = autoPositionLoopId
+
+task.spawn(function()
+local missingSince = nil
+local notificationSent = false
+local activeMapName = nil
+local lastCheckClock = os.clock()
+
+while autoPositionEnabled and autoPositionLoopId == CurrentLoopId and gui.Parent do
+local detectedMap, targetPosition = getTargetMap()
+local nowClock = os.clock()
+
+if nowClock - lastCheckClock >= 60 then
+lastCheckClock = nowClock
+if detectedMap ~= nil then
+if detectedMap ~= activeMapName then
+activeMapName = detectedMap
+notificationSent = false
+missingSince = nil
+end
+else
+rejoinAutoPosition()
+break
+end
+end
+
+local mapDetected = detectedMap ~= nil
+
+if mapDetected then
+missingSince = nil
+if activeMapName == nil then
+activeMapName = detectedMap
+end
+
+if not notificationSent then
+notificationSent = true
+activeMapName = detectedMap
+
+pcall(function()
+StarterGui:SetCore("SendNotification", {
+Title = "Cake Mountain",
+Text = "Target Map Detected!",
+Duration = 5
+})
+end)
+
+task.wait(5)
+
+if autoPositionEnabled and autoPositionLoopId == CurrentLoopId and getTargetMap() == detectedMap then
+for index = 1, 3 do
+if not autoPositionEnabled or autoPositionLoopId ~= CurrentLoopId or getTargetMap() ~= detectedMap then
+break
+end
+
+local character = player.Character
+local rootPart = character and character:FindFirstChild("HumanoidRootPart")
+
+if rootPart then
+rootPart.CFrame = CFrame.new(targetPosition)
+end
+
+if index < 3 then
+task.wait(0.5)
+end
+end
+
+local character = player.Character
+local rootPart = character and character:FindFirstChild("HumanoidRootPart")
+
+if rootPart and autoPositionEnabled and autoPositionLoopId == CurrentLoopId then
+local targetCFrame = rootPart.CFrame * CFrame.Angles(0, -math.rad(100), 0)
+local endTime = os.clock() + 5
+
+while os.clock() < endTime do
+if not autoPositionEnabled or autoPositionLoopId ~= CurrentLoopId then
+break
+end
+
+rootPart = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+if rootPart then
+rootPart.CFrame = targetCFrame
+end
+
+task.wait(0.1)
+end
+
+if autoPackEnabled then
+local currentCharacter = player.Character
+local currentRoot = currentCharacter and currentCharacter:FindFirstChild("HumanoidRootPart")
+
+if currentRoot and currentRoot.Parent then
+autoPackOriginPos = currentRoot.Position
+end
+end
+end
+end
+end
+else
+notificationSent = false
+activeMapName = nil
+if not missingSince then
+missingSince = os.clock()
+elseif os.clock() - missingSince >= 3 then
+rejoinAutoPosition()
+break
+end
+end
+
+task.wait(0.5)
+end
+end)
+end
+
+if not skipSave then
+saveSettings()
+end
+end
+
+local function releasePackKey()
+pcall(function()
+VirtualInputManager:SendKeyEvent(false, Enum.KeyCode.E, false, game)
+end)
+end
+
+UserInputService.TouchStarted:Connect(function()
+activeTouchCount += 1
+if autoPackEnabled then
+releasePackKey()
+end
+end)
+
+UserInputService.TouchEnded:Connect(function()
+activeTouchCount = math.max(0, activeTouchCount - 1)
+end)
+
+local function isTouchInputActive()
+return activeTouchCount > 0 or UserInputService:GetFocusedTextBox() ~= nil
+end
+
+local function isWithinAutoPackRadius()
+if not autoPackOriginPos then
+return false
+end
+
+local character = player.Character
+local rootPart = character and character:FindFirstChild("HumanoidRootPart")
+if not character or not character.Parent or not rootPart or not rootPart.Parent then
+return false
+end
+
+return (rootPart.Position - autoPackOriginPos).Magnitude <= AUTO_PACK_RADIUS
+end
+
+local function SetAutoPack(Value, skipSave, startDelay)
+autoPackEnabled = Value
+autoPackLoopId += 1
+autoPackOriginPos = nil
+
+if not autoPackEnabled then
+releasePackKey()
+else
+local character = player.Character
+local rootPart = character and character:FindFirstChild("HumanoidRootPart")
+if character and character.Parent and rootPart and rootPart.Parent then
+autoPackOriginPos = rootPart.Position
+end
+end
+
+autoPackBtn.Text = autoPackEnabled and "AutoPack : ON" or "AutoPack : OFF"
+autoPackBtn.BackgroundColor3 = autoPackEnabled
+and Color3.fromRGB(38, 55, 38)
+or Color3.fromRGB(46, 46, 46)
+
+if autoPackEnabled then
+local CurrentLoopId = autoPackLoopId
+local delaySeconds = startDelay or 0
+
+task.spawn(function()
+if delaySeconds > 0 then
+task.wait(delaySeconds)
+if not autoPackEnabled or autoPackLoopId ~= CurrentLoopId or not gui.Parent then
+releasePackKey()
+return
+end
+local character = player.Character
+local rootPart = character and character:FindFirstChild("HumanoidRootPart")
+if character and character.Parent and rootPart and rootPart.Parent then
+autoPackOriginPos = rootPart.Position
+end
+end
+
+while autoPackEnabled and autoPackLoopId == CurrentLoopId and gui.Parent do
+if not autoPackOriginPos then
+local character = player.Character
+local rootPart = character and character:FindFirstChild("HumanoidRootPart")
+if character and character.Parent and rootPart and rootPart.Parent then
+autoPackOriginPos = rootPart.Position
+end
+end
+
+if isWithinAutoPackRadius() and not isTouchInputActive() then
+pcall(function()
+VirtualInputManager:SendKeyEvent(true, Enum.KeyCode.E, false, game)
+end)
+task.wait(0.05)
+releasePackKey()
+if not autoPackEnabled or autoPackLoopId ~= CurrentLoopId or not gui.Parent then
+break
+end
+task.wait(0.2)
+else
+releasePackKey()
+task.wait(0.2)
+end
+end
+releasePackKey()
+end)
+end
+
+if not skipSave then
+saveSettings()
+end
+end
+
+local function SetToilet(Value, skipSave)
+autoToiletEnabled = Value
+if not autoToiletEnabled then
+toiletReturnCFrame = nil
+toiletReturnId += 1
+toiletVerifyId += 1
+clearToiletSitConnection()
+for prompt in pairs(flushProcessing) do
+if prompt and prompt.Parent then
+prompt:InputHoldEnd()
+end
+end
+restoreAllPromptDurations()
+else
+for prompt in pairs(promptOriginalDurations) do
+if prompt and prompt.Parent then
+prompt.HoldDuration = 0
+end
+end
+end
+toiletBtn.Text = autoToiletEnabled and "Toilet : ON" or "Toilet : OFF"
+toiletBtn.BackgroundColor3 = autoToiletEnabled
+and Color3.fromRGB(38, 55, 38)
+or Color3.fromRGB(46, 46, 46)
+
+if not skipSave then
+saveSettings()
+end
+end
+
+local function SetSell(Value, skipSave)
+autoSellEnabled = Value
+if not autoSellEnabled then
+sellCycleActive = false
+sellReturnCFrame = nil
+sellCompletedSignalReceived = false
+sellReturnId += 1
+sellVerifyId += 1
+if sellAllReturnConnection then
+sellAllReturnConnection:Disconnect()
+sellAllReturnConnection = nil
+end
+end
+sellBtn.Text = autoSellEnabled and "Sell : ON" or "Sell : OFF"
+sellBtn.BackgroundColor3 = autoSellEnabled
+and Color3.fromRGB(38, 55, 38)
+or Color3.fromRGB(46, 46, 46)
+
+if not skipSave then
+saveSettings()
+end
+end
+
+local function SetWsup(Value, skipSave)
+wsupEnabled = Value
+wsupBtn.Text = wsupEnabled and "Wsup : ON" or "Wsup : OFF"
+wsupBtn.BackgroundColor3 = wsupEnabled
+and Color3.fromRGB(38, 55, 38)
+or Color3.fromRGB(46, 46, 46)
+
+if not skipSave then
+saveSettings()
+end
+end
+
+local function SetInfJump(Value, skipSave)
+infJumpEnabled = Value
+infJumpBtn.Text = infJumpEnabled and "Inf Jump : ON" or "Inf Jump : OFF"
+infJumpBtn.BackgroundColor3 = infJumpEnabled
+and Color3.fromRGB(38, 55, 38)
+or Color3.fromRGB(46, 46, 46)
+
+if not skipSave then
+saveSettings()
+end
+end
+
+local function SetNccam(Value, skipSave)
+nccamEnabled = Value
+nccamBtn.Text = nccamEnabled and "nccam : ON" or "nccam : OFF"
+nccamBtn.BackgroundColor3 = nccamEnabled
+and Color3.fromRGB(38, 55, 38)
+or Color3.fromRGB(46, 46, 46)
+
+if nccamEnabled then
+if player.DevCameraOcclusionMode ~= Enum.DevCameraOcclusionMode.Invisicam then
+originalOcclusionMode = player.DevCameraOcclusionMode
+end
+player.DevCameraOcclusionMode = Enum.DevCameraOcclusionMode.Invisicam
+else
+player.DevCameraOcclusionMode = originalOcclusionMode
+end
+
+if not skipSave then
+saveSettings()
+end
+end
+
+local function SetSetCam(Value, skipSave)
+setCamEnabled = Value
+setCamLoopId += 1
+local currentCamLoopId = setCamLoopId
+
+setCamBtn.Text = setCamEnabled and "SetCam : ON" or "SetCam : OFF"
+setCamBtn.BackgroundColor3 = setCamEnabled
+and Color3.fromRGB(38, 55, 38)
+or Color3.fromRGB(46, 46, 46)
+
+local camera = workspace.CurrentCamera
+
+if setCamEnabled then
+if player.CameraMinZoomDistance ~= 200 then
+originalMinZoomDistance = player.CameraMinZoomDistance
+end
+player.CameraMinZoomDistance = 200
+
+if camera and originalCameraType == nil then
+originalCameraType = camera.CameraType
+end
+
+task.spawn(function()
+while setCamEnabled and setCamLoopId == currentCamLoopId and gui.Parent do
+local currentCam = workspace.CurrentCamera
+local char = player.Character
+local root = char and char:FindFirstChild("HumanoidRootPart")
+
+if currentCam and root and root.Parent then
+player.CameraMinZoomDistance = 200
+currentCam.CameraType = Enum.CameraType.Scriptable
+local focusPos = root.Position
+local camPos = focusPos + Vector3.new(0, 200, 0)
+currentCam.CFrame = CFrame.lookAt(camPos, focusPos, Vector3.new(0, 0, -1))
+end
+
+RunService.RenderStepped:Wait()
+end
+end)
+else
+player.CameraMinZoomDistance = originalMinZoomDistance
+if camera then
+camera.CameraType = originalCameraType or Enum.CameraType.Custom
+end
+originalCameraType = nil
+end
+
+if not skipSave then
+saveSettings()
+end
+end
+
+local function startWarpWatchdog()
+warpWatchdogLoopId += 1
+local currentWatchdogId = warpWatchdogLoopId
+lastWarpFiredClock = os.clock()
+
+task.spawn(function()
+while autoFarmEnabled and warpWatchdogLoopId == currentWatchdogId and gui.Parent do
+if os.clock() - lastWarpFiredClock >= WARP_TIMEOUT_SECONDS then
+rejoinAutoPosition()
+break
+end
+task.wait(1)
+end
+end)
+end
+
+local function stopWarpWatchdog()
+warpWatchdogLoopId += 1
+end
+
+local function startCrumbWatchdog()
+crumbWatchdogLoopId += 1
+local currentWatchdogId = crumbWatchdogLoopId
+lastCrumbGainClock = os.clock()
+
+task.spawn(function()
+while autoFarmEnabled and crumbWatchdogLoopId == currentWatchdogId and gui.Parent do
+if os.clock() - lastCrumbGainClock >= CRUMB_GAIN_TIMEOUT_SECONDS then
+rejoinAutoPosition()
+break
+end
+task.wait(1)
+end
+end)
+end
+
+local function stopCrumbWatchdog()
+crumbWatchdogLoopId += 1
+end
+
+local function syncAutoFarmButtonState()
+local wasEnabled = autoFarmEnabled
+local allOn = autoDigEnabled
+and autoSellEnabled
+and autoToiletEnabled
+and autoPositionEnabled
+and autoPackEnabled
+
+autoFarmEnabled = allOn
+autoFarmBtn.Text = autoFarmEnabled and "AutoFarm : ON" or "AutoFarm : OFF"
+autoFarmBtn.BackgroundColor3 = autoFarmEnabled
+and Color3.fromRGB(38, 55, 38)
+or Color3.fromRGB(46, 46, 46)
+
+if autoFarmEnabled and not wasEnabled then
+startWarpWatchdog()
+startCrumbWatchdog()
+elseif not autoFarmEnabled and wasEnabled then
+stopWarpWatchdog()
+stopCrumbWatchdog()
+end
+end
+
+local function SetAutoFarm(Value)
+autoFarmEnabled = Value
+autoFarmPackDelayId += 1
+local currentDelayId = autoFarmPackDelayId
+
+autoFarmBtn.Text = autoFarmEnabled and "AutoFarm : ON" or "AutoFarm : OFF"
+autoFarmBtn.BackgroundColor3 = autoFarmEnabled
+and Color3.fromRGB(38, 55, 38)
+or Color3.fromRGB(46, 46, 46)
+
+if autoFarmEnabled then
+startWarpWatchdog()
+startCrumbWatchdog()
+SetSetCam(true, true)
+else
+stopWarpWatchdog()
+stopCrumbWatchdog()
+SetSetCam(false, true)
+end
+
+SetAutoDig(Value, true)
+SetSell(Value, true)
+SetToilet(Value, true)
+SetAutoPosition(Value, true)
+
+if Value then
+SetAutoPack(false, true, 0)
+task.delay(7, function()
+if autoFarmEnabled and autoFarmPackDelayId == currentDelayId and gui.Parent then
+SetAutoPack(true, true, 0)
+syncAutoFarmButtonState()
+saveSettings()
+end
+end)
+else
+SetAutoPack(false, true, 0)
+end
+
+saveSettings()
+end
+
+autoFarmBtn.MouseButton1Click:Connect(function()
+SetAutoFarm(not autoFarmEnabled)
+end)
+
+autoDigBtn.MouseButton1Click:Connect(function()
+SetAutoDig(not autoDigEnabled)
+syncAutoFarmButtonState()
+end)
+
+toiletBtn.MouseButton1Click:Connect(function()
+SetToilet(not autoToiletEnabled)
+syncAutoFarmButtonState()
+end)
+
+sellBtn.MouseButton1Click:Connect(function()
+SetSell(not autoSellEnabled)
+syncAutoFarmButtonState()
+end)
+
+wsupBtn.MouseButton1Click:Connect(function()
+SetWsup(not wsupEnabled)
+syncAutoFarmButtonState()
+end)
+
+infJumpBtn.MouseButton1Click:Connect(function()
+SetInfJump(not infJumpEnabled)
+syncAutoFarmButtonState()
+end)
+
+nccamBtn.MouseButton1Click:Connect(function()
+SetNccam(not nccamEnabled)
+syncAutoFarmButtonState()
+end)
+
+setCamBtn.MouseButton1Click:Connect(function()
+SetSetCam(not setCamEnabled)
+syncAutoFarmButtonState()
+end)
+
+autoPositionBtn.MouseButton1Click:Connect(function()
+SetAutoPosition(not autoPositionEnabled)
+syncAutoFarmButtonState()
+end)
+
+autoPackBtn.MouseButton1Click:Connect(function()
+SetAutoPack(not autoPackEnabled)
+syncAutoFarmButtonState()
+end)
+
+openBtn.MouseButton1Click:Connect(function()
+frame.Visible = not frame.Visible
+end)
+
+UserInputService.JumpRequest:Connect(function()
+if infJumpEnabled then
+local char = player.Character
+if char then
+local hum = char:FindFirstChildOfClass("Humanoid")
+if hum then
+local now = os.clock()
+if hum.FloorMaterial == Enum.Material.Air then
+if now - lastJumpReq > 0.15 then
+hum:ChangeState(Enum.HumanoidStateType.Jumping)
+end
+end
+lastJumpReq = now
+end
+end
+end
+end)
+
+task.spawn(function()
+while true do
+if wsupEnabled then
+local char = player.Character
+if char then
+local hum = char:FindFirstChildOfClass("Humanoid")
+if hum then
+hum.WalkSpeed = 40
+end
+end
+end
+task.wait()
+end
+end)
+
+cakeCheckLoopId += 1
+local currentCakeCheckId = cakeCheckLoopId
+task.spawn(function()
+while cakeCheckLoopId == currentCakeCheckId and gui.Parent do
+pcall(function()
+isCurrentCakeInList()
+end)
+task.wait(1)
+end
+end)
+
+local savedSettings = loadSettings()
+
+if savedSettings then
+SetAutoDig(getSavedBool(savedSettings, "autoDig", false), true)
+SetSell(getSavedBool(savedSettings, "autoSell", false), true)
+SetToilet(getSavedBool(savedSettings, "autoToilet", false), true)
+SetWsup(getSavedBool(savedSettings, "wsup", false), true)
+SetInfJump(getSavedBool(savedSettings, "infJump", false), true)
+SetNccam(getSavedBool(savedSettings, "nccam", false), true)
+SetSetCam(getSavedBool(savedSettings, "setCam", false), true)
+SetAutoPosition(getSavedBool(savedSettings, "autoPosition", false), true)
+SetAutoPack(getSavedBool(savedSettings, "autoPack", false), true, 0)
+syncAutoFarmButtonState()
+else
+SetAutoDig(false, true)
+SetSell(false, true)
+SetToilet(false, true)
+SetWsup(false, true)
+SetInfJump(false, true)
+SetNccam(false, true)
+SetSetCam(false, true)
+SetAutoPosition(false, true)
+SetAutoPack(false, true, 0)
+syncAutoFarmButtonState()
+saveSettings()
+end
