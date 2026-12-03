@@ -109,24 +109,30 @@ end
 
 local function isExcitedMood()
 local targets = {ReplicatedStorage, workspace}
+
 for _, container in ipairs(targets) do
 for attrName, attrVal in pairs(container:GetAttributes()) do
-if string.lower(tostring(attrName)):find("mood") and string.lower(tostring(attrVal)) == "excited" then
+if string.lower(tostring(attrName)):find("mood")
+and string.lower(tostring(attrVal)) == "excited" then
 return true
 end
 end
+
 for _, obj in ipairs(container:GetDescendants()) do
 if obj:IsA("StringValue") and string.lower(obj.Name):find("mood") then
 if string.lower(obj.Value) == "excited" then
 return true
 end
 end
+
 local moodAttr = obj:GetAttribute("Mood") or obj:GetAttribute("mood")
+
 if moodAttr and string.lower(tostring(moodAttr)) == "excited" then
 return true
 end
 end
 end
+
 return false
 end
 
@@ -210,17 +216,11 @@ data = player.Character:GetPivot()
 end
 
 if #Players:GetPlayers() <= 1 then
-pcall(function()
-TeleportService:Teleport(game.PlaceId, player, data)
-end)
-task.wait(0.3)
-pcall(function()
 player:Kick("\nRejoining...")
-end)
+task.wait(0.3)
+TeleportService:Teleport(game.PlaceId, player, data)
 else
-pcall(function()
 TeleportService:TeleportToPlaceInstance(game.PlaceId, game.JobId, player, nil, data)
-end)
 end
 end
 
@@ -1828,12 +1828,15 @@ end)
 
 task.spawn(function()
 local moodNotExcitedSince = nil
+
 while gui.Parent do
 if isRejoining then
 break
 end
+
 local ok, excited = pcall(isExcitedMood)
 local nowClock = os.clock()
+
 if ok and excited then
 moodNotExcitedSince = nil
 else
@@ -1844,6 +1847,7 @@ rejoinAutoPosition()
 break
 end
 end
+
 task.wait(0.5)
 end
 end)
