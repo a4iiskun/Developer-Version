@@ -85,6 +85,7 @@ local SELL_TARGET_RADIUS = 15
 local postSellBusy = false
 local postSellLastClick = 0
 local cakeCheckLoopId = 0
+local isRejoining = false
 
 local TargetMaps = {
 ["strawberry cream"] = Vector3.new(-55, 397, -100),
@@ -115,14 +116,19 @@ return true
 end
 end
 for _, obj in ipairs(container:GetDescendants()) do
-if obj:IsA("StringValue") and string.lower(obj.Name):find("mood") then
-if string.lower(obj.Value) == "excited" then
+if obj:IsA("ValueBase") and string.lower(obj.Name):find("mood") then
+if string.lower(tostring(obj.Value)) == "excited" then
 return true
 end
 end
 local moodAttr = obj:GetAttribute("Mood") or obj:GetAttribute("mood")
 if moodAttr and string.lower(tostring(moodAttr)) == "excited" then
 return true
+end
+for aName, aVal in pairs(obj:GetAttributes()) do
+if string.lower(tostring(aName)):find("mood") and string.lower(tostring(aVal)) == "excited" then
+return true
+end
 end
 end
 end
@@ -196,6 +202,11 @@ return queue_on_teleport or (syn and syn.queue_on_teleport) or (fluxus and fluxu
 end
 
 local function rejoinAutoPosition()
+if isRejoining then
+return
+end
+isRejoining = true
+
 local data = nil
 local queue = getQueueTeleport()
 
@@ -1245,7 +1256,6 @@ local CurrentLoopId = autoPositionLoopId
 
 task.spawn(function()
 local missingSince = nil
-local excitedMissingSince = nil
 local notificationSent = false
 local activeMapName = nil
 local lastCheckClock = os.clock()
@@ -1253,18 +1263,6 @@ local lastCheckClock = os.clock()
 while autoPositionEnabled and autoPositionLoopId == CurrentLoopId and gui.Parent do
 local detectedMap, targetPosition = getTargetMap()
 local nowClock = os.clock()
-
-local excitedOk, excitedDetected = pcall(isExcitedMood)
-if excitedOk and excitedDetected then
-excitedMissingSince = nil
-else
-if not excitedMissingSince then
-excitedMissingSince = nowClock
-elseif nowClock - excitedMissingSince >= 3 then
-rejoinAutoPosition()
-break
-end
-end
 
 if nowClock - lastCheckClock >= 60 then
 lastCheckClock = nowClock
@@ -1824,6 +1822,28 @@ pcall(function()
 isCurrentCakeInList()
 end)
 task.wait(1)
+end
+end)
+
+task.spawn(function()
+local moodNotExcitedSince = nil
+while gui.Parent do
+if isRejoining then
+break
+end
+local ok, excited = pcall(isExcitedMood)
+local nowClock = os.clock()
+if ok and excited then
+moodNotExcitedSince = nil
+else
+if not moodNotExcitedSince then
+moodNotExcitedSince = nowClock
+elseif nowClock - moodNotExcitedSince >= 3 then
+rejoinAutoPosition()
+break
+end
+end
+task.wait(0.5)
 end
 end)
 
