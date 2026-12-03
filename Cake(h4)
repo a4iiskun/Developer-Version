@@ -95,7 +95,7 @@ local TargetMaps = {
 ["honey pancakes"] = Vector3.new(-37, 253, 13),
 ["winter snow cake"] = Vector3.new(138, 396, 1),
 ["wedding cake"] = Vector3.new(245, 540, 63),
-["snowman cake"] = Vector3.new(189, 751, 3),
+["snowman cake"] = Vector3.new(151, 884, -10),
 ["christmas gifts"] = Vector3.new(-305, 881, 13),
 ["classic choco"] = Vector3.new(128, 709, 153),
 ["christmas tree"] = Vector3.new(96, 741, 102),
@@ -1313,7 +1313,7 @@ excitedMissingSince = nil
 else
 if not excitedMissingSince then
 excitedMissingSince = nowClock
-elseif nowClock - excitedMissingSince >= 3 then
+elseif nowClock - excitedMissingSince >= 0.5 then
 rejoinAutoPosition()
 break
 end
@@ -1409,7 +1409,7 @@ notificationSent = false
 activeMapName = nil
 if not missingSince then
 missingSince = os.clock()
-elseif os.clock() - missingSince >= 3 then
+elseif nowClock - missingSince >= 3 then
 rejoinAutoPosition()
 break
 end
