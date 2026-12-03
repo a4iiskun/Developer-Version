@@ -903,8 +903,6 @@ if not autoSellEnabled or sellReturnId ~= currentId then return end
 local returnPos = sellReturnCFrame
 lastWarpFiredClock = os.clock()
 WarpEvent:FireServer("sell")
-task.wait(0.8)
-if not autoSellEnabled or sellReturnId ~= currentId then return end
 scheduleFiveSecCrumbReturn(returnPos, "sell")
 schedulePostWarpCrumbRetry(returnPos)
 task.spawn(function()
