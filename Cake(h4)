@@ -85,6 +85,7 @@ local SELL_TARGET_RADIUS = 5
 local postSellBusy = false
 local postSellLastClick = 0
 local cakeCheckLoopId = 0
+local excitedTenSecLoopId = 0
 
 local TargetMaps = {
 ["strawberry cream"] = Vector3.new(-55, 397, -100),
@@ -1760,6 +1761,7 @@ SetSetCam(true, true)
 else
 stopWarpWatchdog()
 stopCrumbWatchdog()
+SetSetCam(false, true)
 end
 
 SetAutoDig(Value, true)
@@ -1877,6 +1879,22 @@ pcall(function()
 isCurrentCakeInList()
 end)
 task.wait(1)
+end
+end)
+
+excitedTenSecLoopId += 1
+local currentExcitedTenSecId = excitedTenSecLoopId
+task.spawn(function()
+while excitedTenSecLoopId == currentExcitedTenSecId and gui.Parent do
+task.wait(10)
+if excitedTenSecLoopId ~= currentExcitedTenSecId or not gui.Parent then
+break
+end
+local okExcited, excitedNow = pcall(isExcitedMood)
+if okExcited and not excitedNow then
+rejoinAutoPosition()
+break
+end
 end
 end)
 
