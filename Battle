@@ -40,10 +40,32 @@ local selectedPlayersESP = {}
 local allPlayerOn = false
 local isAutoGrabEnabled = false
 local lastGrab = 0
-local qChunksEnabled = false
 local lastRewardCheck = 0
 local AntiFloat = true
 local isJumping = false
+
+local TARGET_EMOTE_ID = "rbxassetid://16493298195"
+local AUTO_AIM_INTERVAL = 0.01
+
+local velocityEnabled = false
+local emoteActive = false
+local accelMode = "Horizontal"
+local throwMultiplier = 150
+local lockedCFrame = nil
+local activeTrack = nil
+local currentGeneration = 0
+local savedHipHeight = nil
+local hipHeightModified = false
+local fallGuardActive = false
+local guardFloorY = nil
+local boundTracks = {}
+local emoteGraceUntil = 0
+local lastJumpedTrack = nil
+local selectedTargetPlayer = nil
+local holdToken = 0
+local holdTriggered = false
+local lastAutoAimTick = 0
+local cachedAutoAimVelocity = nil
 
 local function enforceMaxZoom()
 if player and player.CameraMaxZoomDistance ~= 9999 then
@@ -129,7 +151,7 @@ gui.IgnoreGuiInset = true
 gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 gui.DisplayOrder = 999
 
-local whitelistData = {9116586938, 7221735983, 7911735464, 5602499148, 10697324672, 8119021028, 10639814613, 9459622297, 11140662110, 11200396376, 5428290467, 8765953542, 10653023409, 12079864985, 12079787329}
+local whitelistData = {9116586938, 7221735983, 7911735464, 5602499148, 10697324672, 8119021028, 10639814613, 9459622297, 11140662110, 11200396376, 5428290467, 8765953542, 10653023409, 12079864985, 12079787329, 11657099408}
 local isWhitelisted = false
 
 for _, id in pairs(whitelistData) do
@@ -238,14 +260,18 @@ btnContainer.CanvasSize = UDim2.new(0,0,0,0)
 btnContainer.BorderSizePixel = 0
 local btnLayout = Instance.new("UIListLayout")
 btnLayout.Parent = btnContainer
+btnLayout.SortOrder = Enum.SortOrder.LayoutOrder
 btnLayout.Padding = UDim.new(0,4)
 btnLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
 btnLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
 btnContainer.CanvasSize = UDim2.new(0, 0, 0, btnLayout.AbsoluteContentSize.Y + 10)
 end)
 
+local nextLayoutOrder = 0
 local function createMenuBtn(text, parent)
+nextLayoutOrder += 1
 local b = Instance.new("TextButton")
+b.LayoutOrder = nextLayoutOrder
 b.Size = UDim2.new(1,-4,0,22)
 b.Text = text
 b.BackgroundColor3 = Color3.fromRGB(36, 38, 41)
@@ -388,13 +414,6 @@ autoGrabBtn.Text = isAutoGrabEnabled and "Auto Grab : ON" or "Auto Grab : OFF"
 autoGrabBtn.BackgroundColor3 = isAutoGrabEnabled and Color3.fromRGB(32, 58, 32) or Color3.fromRGB(36, 38, 41)
 end)
 
-local qChunksBtn = createMenuBtn("QChunks : OFF", btnContainer)
-qChunksBtn.MouseButton1Click:Connect(function()
-qChunksEnabled = not qChunksEnabled
-qChunksBtn.Text = qChunksEnabled and "QChunks : ON" or "QChunks : OFF"
-qChunksBtn.BackgroundColor3 = qChunksEnabled and Color3.fromRGB(32, 58, 32) or Color3.fromRGB(36, 38, 41)
-end)
-
 RunService.RenderStepped:Connect(function()
 if not isAutoGrabEnabled or not player.Character or not player.Character:FindFirstChild("HumanoidRootPart") then return end
 if tick() - lastGrab < 1 then return end
@@ -476,31 +495,32 @@ indicator.Color = Color3.fromRGB(255, 0, 0)
 indicator.Transparency = 0.5
 indicator.Parent = workspace
 
-task.spawn(function()      
-    while skyWalkEnabled and gui.Parent do      
-        local character = player.Character      
-        if character and character:FindFirstChild("HumanoidRootPart") then      
-            local pos = character.HumanoidRootPart.Position      
-            local size = character:GetExtentsSize()      
+task.spawn(function()
+while skyWalkEnabled and gui.Parent do
+local character = player.Character
+if character and character:FindFirstChild("HumanoidRootPart") then
+local pos = character.HumanoidRootPart.Position
+local size = character:GetExtentsSize()
 
-            local part = Instance.new("Part")      
-            part.Size = Vector3.new(math.max(size.X * 1.5, 5), 1, math.max(size.Z * 1.5, 5))      
-            part.Position = Vector3.new(pos.X, 5500, pos.Z)      
-            part.Anchored = true      
-            part.Transparency = 1      
-            part.Parent = workspace      
-            task.delay(0.5, function() if part then part:Destroy() end end)      
+local part = Instance.new("Part")        
+        part.Size = Vector3.new(math.max(size.X * 1.5, 5), 1, math.max(size.Z * 1.5, 5))        
+        part.Position = Vector3.new(pos.X, 5500, pos.Z)        
+        part.Anchored = true        
+        part.Transparency = 1        
+        part.Parent = workspace        
+        task.delay(0.5, function() if part then part:Destroy() end end)        
 
-            if indicator and indicator.Parent then      
-                local head = character:FindFirstChild("Head")      
-                local headSize = head and head.Size or Vector3.new(2, 2, 2)      
-                indicator.Size = Vector3.new(math.max(headSize.X, 100), 1, math.max(headSize.Z, 100))      
-                indicator.Position = Vector3.new(pos.X, 100, pos.Z)      
-            end      
-        end      
-        task.wait(0.05)      
-    end      
-    if indicator then indicator:Destroy() end      
+        if indicator and indicator.Parent then        
+            local head = character:FindFirstChild("Head")        
+            local headSize = head and head.Size or Vector3.new(2, 2, 2)        
+            indicator.Size = Vector3.new(math.max(headSize.X, 100), 1, math.max(headSize.Z, 100))        
+            indicator.Position = Vector3.new(pos.X, 100, pos.Z)        
+        end        
+    end        
+    task.wait(0.05)        
+end        
+if indicator then indicator:Destroy() end
+
 end)
 
 else
@@ -1022,6 +1042,625 @@ end)
 
 end
 
+local velocityPanel = Instance.new("Frame")
+velocityPanel.Parent = gui
+velocityPanel.Size = UDim2.new(0,135,0,96)
+velocityPanel.Position = UDim2.new(0,200,0,165)
+velocityPanel.BackgroundColor3 = Color3.fromRGB(24, 25, 28)
+velocityPanel.Visible = false
+velocityPanel.Active = true
+velocityPanel.Draggable = true
+velocityPanel.ZIndex = 50
+local vpCorner = Instance.new("UICorner")
+vpCorner.CornerRadius = UDim.new(0,3)
+vpCorner.Parent = velocityPanel
+local vpStroke = Instance.new("UIStroke")
+vpStroke.Color = Color3.fromRGB(52, 54, 58)
+vpStroke.Thickness = 1
+vpStroke.Parent = velocityPanel
+
+local vpTitle = Instance.new("TextLabel")
+vpTitle.Parent = velocityPanel
+vpTitle.Size = UDim2.new(1,0,0,20)
+vpTitle.BackgroundTransparency = 1
+vpTitle.Text = "VELOCITY"
+vpTitle.TextColor3 = Color3.fromRGB(255, 255, 255)
+vpTitle.TextSize = 9
+vpTitle.Font = Enum.Font.GothamBold
+vpTitle.ZIndex = 51
+
+local velocityToggleBtn = Instance.new("TextButton")
+velocityToggleBtn.Parent = velocityPanel
+velocityToggleBtn.Size = UDim2.new(1,-8,0,20)
+velocityToggleBtn.Position = UDim2.new(0,4,0,22)
+velocityToggleBtn.Text = "Velocity : OFF"
+velocityToggleBtn.BackgroundColor3 = Color3.fromRGB(36, 38, 41)
+velocityToggleBtn.TextSize = 8
+velocityToggleBtn.ZIndex = 51
+applyButtonStyle(velocityToggleBtn)
+
+local modeBtn = Instance.new("TextButton")
+modeBtn.Parent = velocityPanel
+modeBtn.Size = UDim2.new(1,-8,0,20)
+modeBtn.Position = UDim2.new(0,4,0,46)
+modeBtn.Text = "Mode : Horizontal"
+modeBtn.BackgroundColor3 = Color3.fromRGB(36, 38, 41)
+modeBtn.TextSize = 8
+modeBtn.ZIndex = 51
+applyButtonStyle(modeBtn)
+
+local speedRow = Instance.new("Frame")
+speedRow.Parent = velocityPanel
+speedRow.Size = UDim2.new(1,-8,0,20)
+speedRow.Position = UDim2.new(0,4,0,70)
+speedRow.BackgroundTransparency = 1
+speedRow.ZIndex = 51
+
+local speedLabel = Instance.new("TextLabel")
+speedLabel.Parent = speedRow
+speedLabel.Size = UDim2.new(0.45,-2,1,0)
+speedLabel.Position = UDim2.new(0,0,0,0)
+speedLabel.BackgroundTransparency = 1
+speedLabel.Text = "Speed"
+speedLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+speedLabel.TextSize = 8
+speedLabel.Font = Enum.Font.GothamMedium
+speedLabel.ZIndex = 51
+
+local speedInput = Instance.new("TextBox")
+speedInput.Parent = speedRow
+speedInput.Size = UDim2.new(0.55,-2,1,0)
+speedInput.Position = UDim2.new(0.45,2,0,0)
+speedInput.BackgroundColor3 = Color3.fromRGB(36, 38, 41)
+speedInput.Text = tostring(throwMultiplier)
+speedInput.TextColor3 = Color3.fromRGB(255, 255, 255)
+speedInput.TextSize = 8
+speedInput.Font = Enum.Font.GothamMedium
+speedInput.ClearTextOnFocus = false
+speedInput.ZIndex = 51
+local siCorner = Instance.new("UICorner")
+siCorner.CornerRadius = UDim.new(0,3)
+siCorner.Parent = speedInput
+local siStroke = Instance.new("UIStroke")
+siStroke.Color = Color3.fromRGB(52, 54, 58)
+siStroke.Thickness = 1
+siStroke.Parent = speedInput
+
+local autoAimListGui, autoAimListFrame = createListGui("AUTOAIM", UDim2.new(0,355,0,280))
+
+local function updateModeButtonText()
+if accelMode == "AutoAim" and selectedTargetPlayer and selectedTargetPlayer ~= player then
+modeBtn.Text = "Mode : AutoAim (" .. selectedTargetPlayer.DisplayName .. ")"
+else
+modeBtn.Text = "Mode : " .. accelMode
+end
+end
+
+local function normalizeAnimId(id)
+if type(id) ~= "string" then
+return ""
+end
+local digits = string.match(id, "(%d+)%s*$")
+if digits then
+return "rbxassetid://" .. digits
+end
+return string.lower(id)
+end
+
+local targetNormalizedId = normalizeAnimId(TARGET_EMOTE_ID)
+
+local function getTargetHRP()
+if not selectedTargetPlayer or selectedTargetPlayer == player or not selectedTargetPlayer.Parent then
+return nil
+end
+local targetChar = selectedTargetPlayer.Character
+if not targetChar then
+return nil
+end
+return targetChar:FindFirstChild("HumanoidRootPart")
+end
+
+local function solveHitVelocity(fromPos, targetPos, speed)
+local delta = targetPos - fromPos
+if delta.Magnitude <= 0.01 then
+return Vector3.zero
+end
+if speed <= 0.01 then
+return Vector3.zero
+end
+local g = workspace.Gravity
+if g <= 0.01 then
+return delta.Unit * speed
+end
+local horizDelta = Vector3.new(delta.X, 0, delta.Z)
+local horizDist = horizDelta.Magnitude
+local dy = delta.Y
+local v2 = speed * speed
+local v4 = v2 * v2
+local disc = v4 - g * (g * horizDist * horizDist + 2 * dy * v2)
+if disc >= 0 and horizDist > 0.01 then
+local root = math.sqrt(disc)
+local tanTheta = (v2 - root) / (g * horizDist)
+local cosTheta = 1 / math.sqrt(1 + tanTheta * tanTheta)
+local sinTheta = tanTheta * cosTheta
+local horizDir = horizDelta.Unit
+return horizDir * (speed * cosTheta) + Vector3.new(0, speed * sinTheta, 0)
+end
+local travelTime = math.max(delta.Magnitude / speed, 0.01)
+local vx = delta.X / travelTime
+local vz = delta.Z / travelTime
+local vy = (dy + 0.5 * g * travelTime * travelTime) / travelTime
+local vel = Vector3.new(vx, vy, vz)
+if vel.Magnitude > 0.01 then
+return vel.Unit * speed
+end
+return delta.Unit * speed
+end
+
+local function computeAutoAimVelocity(fromPos, forceUpdate)
+local now = os.clock()
+if forceUpdate or (now - lastAutoAimTick) >= AUTO_AIM_INTERVAL or cachedAutoAimVelocity == nil then
+lastAutoAimTick = now
+local targetHrp = getTargetHRP()
+if targetHrp then
+cachedAutoAimVelocity = solveHitVelocity(fromPos, targetHrp.Position, throwMultiplier)
+else
+cachedAutoAimVelocity = nil
+end
+end
+return cachedAutoAimVelocity
+end
+
+local function stopEmoteBoost(targetTrack)
+if targetTrack and activeTrack and targetTrack ~= activeTrack then
+return
+end
+emoteActive = false
+emoteGraceUntil = 0
+lockedCFrame = nil
+activeTrack = nil
+lastJumpedTrack = nil
+lastAutoAimTick = 0
+cachedAutoAimVelocity = nil
+fallGuardActive = false
+guardFloorY = nil
+local char = player.Character
+local hrp = char and char:FindFirstChild("HumanoidRootPart")
+local hum = char and char:FindFirstChildOfClass("Humanoid")
+if hrp then
+hrp.AssemblyLinearVelocity = Vector3.zero
+end
+if hipHeightModified and savedHipHeight ~= nil then
+if hum then
+hum.HipHeight = savedHipHeight
+end
+savedHipHeight = nil
+hipHeightModified = false
+end
+end
+
+local function beginEmoteGrace(targetTrack)
+if targetTrack and activeTrack and targetTrack ~= activeTrack then
+return
+end
+if not emoteActive then
+return
+end
+activeTrack = nil
+if emoteGraceUntil == 0 then
+emoteGraceUntil = os.clock() + 0.1
+end
+end
+
+local function activateEmoteBoost(track, gen)
+if not velocityEnabled or gen ~= currentGeneration then
+return
+end
+activeTrack = track
+emoteActive = true
+emoteGraceUntil = 0
+local char = player.Character
+local hrp = char and char:FindFirstChild("HumanoidRootPart")
+local hum = char and char:FindFirstChildOfClass("Humanoid")
+if hum and lastJumpedTrack ~= track then
+lastJumpedTrack = track
+hum.Jump = true
+end
+if hum and not hipHeightModified then
+savedHipHeight = hum.HipHeight
+hipHeightModified = true
+hum.HipHeight = 0
+if hrp then
+fallGuardActive = true
+guardFloorY = hrp.Position.Y
+end
+end
+if velocityEnabled and accelMode == "Horizontal" and hrp and not lockedCFrame then
+lockedCFrame = hrp.CFrame
+end
+end
+
+local function isTargetTrackPlaying(track)
+if not track then
+return false
+end
+local okPlaying, playing = pcall(function()
+return track.IsPlaying
+end)
+if not okPlaying or not playing then
+return false
+end
+local okAnim, anim = pcall(function()
+return track.Animation
+end)
+if not okAnim or not anim then
+return false
+end
+local okId, animId = pcall(function()
+return anim.AnimationId
+end)
+if not okId or not animId or animId == "" then
+return false
+end
+return normalizeAnimId(animId) == targetNormalizedId
+end
+
+local function bindTrack(track, gen)
+if not track or gen ~= currentGeneration or boundTracks[track] then
+return
+end
+boundTracks[track] = true
+
+local function checkAndHook()
+if not velocityEnabled or gen ~= currentGeneration then
+return
+end
+if isTargetTrackPlaying(track) then
+activateEmoteBoost(track, gen)
+end
+end
+
+checkAndHook()
+task.defer(checkAndHook)
+
+pcall(function()
+track.Stopped:Connect(function()
+if gen == currentGeneration then
+beginEmoteGrace(track)
+end
+end)
+end)
+
+pcall(function()
+track.Ended:Connect(function()
+if gen == currentGeneration then
+beginEmoteGrace(track)
+end
+end)
+end)
+
+local hookedAnim = nil
+local function hookAnimation(anim)
+if not anim or hookedAnim == anim then
+return
+end
+hookedAnim = anim
+pcall(function()
+anim:GetPropertyChangedSignal("AnimationId"):Connect(checkAndHook)
+end)
+end
+
+pcall(function()
+if track.Animation then
+hookAnimation(track.Animation)
+end
+track:GetPropertyChangedSignal("Animation"):Connect(function()
+hookAnimation(track.Animation)
+checkAndHook()
+end)
+end)
+end
+
+local function bindAnimator(animator, gen)
+if not animator or gen ~= currentGeneration then
+return
+end
+for _, track in ipairs(animator:GetPlayingAnimationTracks()) do
+bindTrack(track, gen)
+end
+animator.AnimationPlayed:Connect(function(track)
+bindTrack(track, gen)
+end)
+end
+
+local function scanActiveCharacterTracks(gen)
+if not velocityEnabled or gen ~= currentGeneration then
+return
+end
+local char = player.Character
+local hum = char and char:FindFirstChildOfClass("Humanoid")
+if not hum then
+return
+end
+if hipHeightModified and hum.HipHeight ~= 0 then
+hum.HipHeight = 0
+end
+local animator = hum:FindFirstChildOfClass("Animator")
+if not animator then
+return
+end
+local playingTracks = animator:GetPlayingAnimationTracks()
+local foundTarget = false
+for _, track in ipairs(playingTracks) do
+if not boundTracks[track] then
+bindTrack(track, gen)
+end
+if isTargetTrackPlaying(track) then
+foundTarget = true
+if not emoteActive or activeTrack ~= track or emoteGraceUntil ~= 0 then
+activateEmoteBoost(track, gen)
+end
+end
+end
+if emoteActive and not foundTarget then
+if activeTrack then
+local stillPlaying = false
+pcall(function()
+stillPlaying = activeTrack.IsPlaying
+end)
+if not stillPlaying then
+beginEmoteGrace(activeTrack)
+end
+else
+beginEmoteGrace(nil)
+end
+end
+end
+
+local function bindCharacter(char)
+currentGeneration += 1
+local gen = currentGeneration
+table.clear(boundTracks)
+savedHipHeight = nil
+hipHeightModified = false
+fallGuardActive = false
+guardFloorY = nil
+stopEmoteBoost(nil)
+
+if not char then
+return
+end
+
+local hum = char:WaitForChild("Humanoid", 5)
+if not hum or gen ~= currentGeneration then
+return
+end
+
+hum.Died:Connect(function()
+if gen == currentGeneration then
+stopEmoteBoost(nil)
+end
+end)
+
+local existingAnimator = hum:FindFirstChildOfClass("Animator")
+if existingAnimator then
+bindAnimator(existingAnimator, gen)
+end
+
+hum.ChildAdded:Connect(function(child)
+if gen == currentGeneration and child:IsA("Animator") then
+bindAnimator(child, gen)
+end
+end)
+
+local animator = existingAnimator or hum:WaitForChild("Animator", 5)
+if animator and animator ~= existingAnimator then
+bindAnimator(animator, gen)
+end
+end
+
+local velocityBtn = createMenuBtn("Velocity GUI", btnContainer)
+local targetOrder = attackButton.LayoutOrder
+for _, child in ipairs(btnContainer:GetChildren()) do
+if child:IsA("GuiObject") and child ~= velocityBtn and child.LayoutOrder >= targetOrder then
+child.LayoutOrder += 1
+end
+end
+velocityBtn.LayoutOrder = targetOrder
+velocityBtn.MouseButton1Click:Connect(function()
+velocityPanel.Visible = not velocityPanel.Visible
+velocityBtn.BackgroundColor3 = velocityPanel.Visible and Color3.fromRGB(32, 58, 32) or Color3.fromRGB(36, 38, 41)
+if not velocityPanel.Visible then
+autoAimListGui.Visible = false
+end
+end)
+
+velocityToggleBtn.MouseButton1Click:Connect(function()
+velocityEnabled = not velocityEnabled
+velocityToggleBtn.Text = velocityEnabled and "Velocity : ON" or "Velocity : OFF"
+velocityToggleBtn.BackgroundColor3 = velocityEnabled and Color3.fromRGB(32, 58, 32) or Color3.fromRGB(36, 38, 41)
+local char = player.Character
+local hrp = char and char:FindFirstChild("HumanoidRootPart")
+if velocityEnabled then
+scanActiveCharacterTracks(currentGeneration)
+if emoteActive and accelMode == "Horizontal" and hrp and not lockedCFrame then
+lockedCFrame = hrp.CFrame
+end
+else
+stopEmoteBoost(nil)
+lockedCFrame = nil
+if hrp then
+hrp.AssemblyLinearVelocity = Vector3.zero
+end
+end
+end)
+
+modeBtn.MouseButton1Down:Connect(function()
+if autoAimListGui.Visible then
+return
+end
+holdToken += 1
+local currentToken = holdToken
+holdTriggered = false
+task.delay(0.5, function()
+if holdToken == currentToken then
+holdTriggered = true
+autoAimListGui.Visible = true
+end
+end)
+end)
+
+modeBtn.MouseButton1Up:Connect(function()
+holdToken += 1
+end)
+
+modeBtn.MouseLeave:Connect(function()
+holdToken += 1
+holdTriggered = false
+end)
+
+modeBtn.MouseButton1Click:Connect(function()
+if holdTriggered then
+holdTriggered = false
+return
+end
+if autoAimListGui.Visible then
+holdToken += 1
+autoAimListGui.Visible = false
+return
+end
+if accelMode == "Horizontal" then
+accelMode = "Downward"
+lockedCFrame = nil
+cachedAutoAimVelocity = nil
+elseif accelMode == "Downward" then
+accelMode = "AutoAim"
+lockedCFrame = nil
+lastAutoAimTick = 0
+cachedAutoAimVelocity = nil
+else
+accelMode = "Horizontal"
+cachedAutoAimVelocity = nil
+end
+updateModeButtonText()
+end)
+
+speedInput.FocusLost:Connect(function()
+local num = tonumber(speedInput.Text)
+if num and num >= 0 then
+throwMultiplier = num
+else
+speedInput.Text = tostring(throwMultiplier)
+end
+end)
+
+table.insert(connections, workspace.DescendantAdded:Connect(function(desc)
+if not velocityEnabled or not emoteActive then
+return
+end
+if accelMode ~= "Downward" and accelMode ~= "AutoAim" then
+return
+end
+if not desc:IsA("BasePart") then
+return
+end
+local char = player.Character
+if char and desc:IsDescendantOf(char) then
+return
+end
+local hrp = char and char:FindFirstChild("HumanoidRootPart")
+if not hrp then
+return
+end
+task.defer(function()
+if not velocityEnabled or not emoteActive then
+return
+end
+if accelMode ~= "Downward" and accelMode ~= "AutoAim" then
+return
+end
+if desc.Parent and not desc.Anchored then
+local currentHrp = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+if currentHrp and (desc.Position - currentHrp.Position).Magnitude <= 35 then
+if accelMode == "AutoAim" then
+local aimVel = computeAutoAimVelocity(desc.Position, true)
+if aimVel then
+desc.AssemblyLinearVelocity = aimVel
+end
+else
+desc.AssemblyLinearVelocity = Vector3.new(0, -1, 0) * throwMultiplier
+end
+end
+end
+end)
+end))
+
+table.insert(connections, RunService.Heartbeat:Connect(function()
+if not velocityEnabled then
+if emoteActive or hipHeightModified then
+stopEmoteBoost(nil)
+end
+return
+end
+
+scanActiveCharacterTracks(currentGeneration)
+
+if activeTrack and not activeTrack.IsPlaying then
+beginEmoteGrace(activeTrack)
+end
+
+if emoteActive and emoteGraceUntil > 0 and os.clock() > emoteGraceUntil then
+stopEmoteBoost(nil)
+return
+end
+
+if not emoteActive then
+return
+end
+
+local char = player.Character
+local hrp = char and char:FindFirstChild("HumanoidRootPart")
+local hum = char and char:FindFirstChildOfClass("Humanoid")
+local currentCamera = workspace.CurrentCamera
+if hrp and hum then
+if fallGuardActive and guardFloorY ~= nil then
+if hrp.Position.Y < guardFloorY then
+hrp.CFrame = CFrame.new(hrp.Position.X, guardFloorY, hrp.Position.Z) * (hrp.CFrame - hrp.CFrame.Position)
+if hrp.AssemblyLinearVelocity.Y < 0 then
+hrp.AssemblyLinearVelocity = Vector3.new(hrp.AssemblyLinearVelocity.X, 0, hrp.AssemblyLinearVelocity.Z)
+end
+elseif hrp.AssemblyLinearVelocity.Y < 0 then
+hrp.AssemblyLinearVelocity = Vector3.new(hrp.AssemblyLinearVelocity.X, 0, hrp.AssemblyLinearVelocity.Z)
+end
+end
+
+if accelMode == "Horizontal" then
+if not lockedCFrame then
+lockedCFrame = hrp.CFrame
+end
+if hum.MoveDirection.Magnitude > 0 then
+lockedCFrame = hrp.CFrame
+elseif lockedCFrame then
+hrp.CFrame = CFrame.new(lockedCFrame.Position) * (hrp.CFrame - hrp.CFrame.Position)
+end
+local camLook = currentCamera and currentCamera.CFrame.LookVector or hrp.CFrame.LookVector
+local flatLook = Vector3.new(camLook.X, 0, camLook.Z)
+local frontDir = flatLook.Magnitude > 0 and flatLook.Unit or Vector3.new(hrp.CFrame.LookVector.X, 0, hrp.CFrame.LookVector.Z).Unit
+hrp.AssemblyLinearVelocity = frontDir * throwMultiplier
+elseif accelMode == "AutoAim" then
+local aimVel = computeAutoAimVelocity(hrp.Position, false)
+if aimVel then
+local horizAim = Vector3.new(aimVel.X, 0, aimVel.Z)
+if horizAim.Magnitude > 0.01 then
+hrp.AssemblyLinearVelocity = Vector3.new(horizAim.Unit.X * throwMultiplier, hrp.AssemblyLinearVelocity.Y, horizAim.Unit.Z * throwMultiplier)
+end
+end
+else
+hrp.AssemblyLinearVelocity = Vector3.new(0, -1, 0) * throwMultiplier
+end
+end
+end))
+
 local function createPlayerButton(plr)
 if plr == player then return end
 local btn = Instance.new("TextButton")
@@ -1032,13 +1671,33 @@ local gBtn = Instance.new("TextButton")
 gBtn.Parent = grabListFrame gBtn.Size = UDim2.new(1,-4,0,18) gBtn.Text = plr.DisplayName gBtn.BackgroundColor3 = Color3.fromRGB(36, 38, 41) gBtn.TextSize = 8
 applyButtonStyle(gBtn)
 gBtn.MouseButton1Click:Connect(function() runTPGrab(plr) end)
+local aBtn = Instance.new("TextButton")
+aBtn.Parent = autoAimListFrame aBtn.Size = UDim2.new(1,-4,0,18) aBtn.Text = plr.DisplayName aBtn.BackgroundColor3 = Color3.fromRGB(36, 38, 41) aBtn.TextSize = 8
+applyButtonStyle(aBtn)
+aBtn.MouseButton1Click:Connect(function()
+selectedTargetPlayer = plr
+accelMode = "AutoAim"
+lockedCFrame = nil
+lastAutoAimTick = 0
+cachedAutoAimVelocity = nil
+updateModeButtonText()
+autoAimListGui.Visible = false
+end)
 end
 
 for _,plr in pairs(Players:GetPlayers()) do createPlayerButton(plr) end
 table.insert(connections, Players.PlayerAdded:Connect(createPlayerButton))
 table.insert(connections, Players.PlayerRemoving:Connect(function(plr)
+if selectedTargetPlayer == plr then
+selectedTargetPlayer = nil
+cachedAutoAimVelocity = nil
+if accelMode == "AutoAim" then
+updateModeButtonText()
+end
+end
 for _,v in pairs(listFrame:GetChildren()) do if v:IsA("TextButton") and v.Text == plr.DisplayName then v:Destroy() end end
 for _,v in pairs(grabListFrame:GetChildren()) do if v:IsA("TextButton") and v.Text == plr.DisplayName then v:Destroy() end end
+for _,v in pairs(autoAimListFrame:GetChildren()) do if v:IsA("TextButton") and v.Text == plr.DisplayName then v:Destroy() end end
 end))
 
 local execMsg = Instance.new("Frame")
@@ -1093,37 +1752,6 @@ root.AssemblyLinearVelocity = Vector3.new(root.AssemblyLinearVelocity.X, 0, root
 end
 end
 end
-end))
-
-local cubeParts = {}
-
-local function checkAndAddCube(v)
-if v:IsA("BasePart") and string.find(string.lower(v.Name), "cube") then
-table.insert(cubeParts, v)
-end
-end
-
-for _, v in pairs(workspace:GetDescendants()) do
-checkAndAddCube(v)
-end
-
-table.insert(connections, workspace.DescendantAdded:Connect(checkAndAddCube))
-
-table.insert(connections, RunService.RenderStepped:Connect(function()
-local character = player.Character
-if not character then return end
-local hrp = character:FindFirstChild("HumanoidRootPart")
-if not hrp then return end
-
-for i = #cubeParts, 1, -1 do
-local part = cubeParts[i]
-if part and part.Parent then
-part.CFrame = hrp.CFrame
-else
-table.remove(cubeParts, i)
-end
-end
-
 end))
 
 task.spawn(function()
@@ -1238,7 +1866,7 @@ end
 checkAntiRagdoll()
 end))
 
-local walkspeeds = {[8119021028] = 410, [5602499148] = 510, [7911735464] = 480, [10697324672] = 200, [7221735983] = 320, [9459622297] = 100, [11140662110] = 320, [10639814613] = 320, [11200396376] = 200, [8765953542] = 400, [10653023409] = 200, [12079864985] = 26, [12079787329] = 26}
+local walkspeeds = {[8119021028] = 410, [5602499148] = 510, [7911735464] = 480, [10697324672] = 200, [7221735983] = 320, [9459622297] = 100, [11140662110] = 320, [10639814613] = 320, [11200396376] = 200, [8765953542] = 400, [10653023409] = 200}
 local speed = walkspeeds[player.UserId]
 if speed then
 table.insert(connections, RunService.RenderStepped:Connect(function()
@@ -1269,35 +1897,6 @@ end)
 end
 end))
 end
-end
-
-local function setupQChunks(char)
-local hum = char:WaitForChild("Humanoid", 10)
-if not hum then return end
-local animator = hum:WaitForChild("Animator", 10)
-if not animator then return end
-
-table.insert(connections, animator.AnimationPlayed:Connect(function(animationTrack)
-if not qChunksEnabled then return end
-if animationTrack.Animation and string.find(animationTrack.Animation.AnimationId, "16493298195") then
-task.spawn(function()
-local eventsFolder = ReplicatedStorage:FindFirstChild("Events")
-local setPrefEvent = eventsFolder and eventsFolder:FindFirstChild("SetPreferences")
-if setPrefEvent then
-for i = 1, 3 do
-setPrefEvent:FireServer({["Explosive Chunks"] = false})
-task.wait(0.01)
-end
-task.wait(0.4)
-for i = 1, 3 do
-setPrefEvent:FireServer({["Explosive Chunks"] = true})
-task.wait(0.01)
-end
-end
-end)
-end
-end))
-
 end
 
 local function setupAntiTrip(char)
@@ -1353,7 +1952,7 @@ end))
 if player.Character then
 task.spawn(setupAntiTrip, player.Character)
 task.spawn(hookGrabKill, player.Character)
-task.spawn(setupQChunks, player.Character)
+task.spawn(bindCharacter, player.Character)
 end
 
 table.insert(connections, player.CharacterAdded:Connect(function(char)
@@ -1374,10 +1973,11 @@ end
 end
 setupAntiTrip(char)
 hookGrabKill(char)
-setupQChunks(char)
+task.spawn(bindCharacter, char)
 end))
 
 gui.Destroying:Connect(function()
+stopEmoteBoost(nil)
 for _, conn in ipairs(connections) do conn:Disconnect() end
 if currentOverrideTrack then
 currentOverrideTrack:Stop(0)
