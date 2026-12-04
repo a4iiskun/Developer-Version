@@ -217,7 +217,7 @@ if not isGuiObjectVisible(object) then
 continue
 end
 local text = string.gsub(object.Text, "^%s*(.-)%s*$", "%1")
-if string.match(text, "^%d%d:%d%d$") then
+if string.match(text, "^%d?%d:%d%d$") then
 if isMoodButtonYellow(object) or isMoodButtonRed(object) then
 return true
 end
@@ -1923,6 +1923,7 @@ task.spawn(function()
 task.wait(3)
 local nonTargetMoodSince = nil
 while moodWatchLoopId == currentMoodWatchId and gui.Parent do
+if autoPositionEnabled or autoFarmEnabled then
 local ok, validMood = pcall(isAngryOrExcitedMood)
 if ok and validMood then
 nonTargetMoodSince = nil
@@ -1934,6 +1935,9 @@ elseif now - nonTargetMoodSince >= 10 then
 pcall(rejoinAutoPosition)
 break
 end
+end
+else
+nonTargetMoodSince = nil
 end
 task.wait(0.25)
 end
