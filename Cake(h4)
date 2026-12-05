@@ -122,6 +122,14 @@ and saturation >= 0.35
 and value >= 0.45
 end
 
+local function isChistmas(color)
+local hue, saturation, value = color:ToHSV()
+return hue >= 0.40
+and hue <= 0.58
+and saturation >= 0.25
+and value >= 0.70
+end
+
 local function isGuiObjectVisible(object)
 local current = object
 while current do
@@ -181,6 +189,30 @@ end
 return false
 end
 
+local function isMoodButtonChistmas(timeObject)
+local ancestor = timeObject.Parent
+for _ = 1, 8 do
+if not ancestor then
+break
+end
+if ancestor:IsA("GuiObject") then
+local stroke = ancestor:FindFirstChildOfClass("UIStroke")
+if stroke and stroke.Transparency < 0.7 then
+if isChistmas(stroke.Color) then
+return true
+end
+end
+if ancestor.BackgroundTransparency < 0.7 then
+if isChistmas(ancestor.BackgroundColor3) then
+return true
+end
+end
+end
+ancestor = ancestor.Parent
+end
+return false
+end
+
 local function isAngryOrExcitedMood()
 local roots = {playerGui}
 local okCore, coreGui = pcall(function()
@@ -218,7 +250,7 @@ continue
 end
 local text = string.gsub(object.Text, "^%s*(.-)%s*$", "%1")
 if string.match(text, "^%d?%d:%d%d$") then
-if isMoodButtonYellow(object) or isMoodButtonRed(object) then
+if isMoodButtonYellow(object) or isMoodButtonRed(object) or isMoodButtonChistmas(object) then
 return true
 end
 end
