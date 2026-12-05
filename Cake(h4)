@@ -115,14 +115,6 @@ and saturation >= 0.35
 and value >= 0.55
 end
 
-local function isChistmas(color)
-local hue, saturation, value = color:ToHSV()
-return hue >= 0.40
-and hue <= 0.58
-and saturation >= 0.25
-and value >= 0.70
-end
-
 local function isGuiObjectVisible(object)
 local current = object
 while current do
@@ -158,31 +150,7 @@ end
 return false
 end
 
-local function isMoodButtonChistmas(timeObject)
-local ancestor = timeObject.Parent
-for _ = 1, 8 do
-if not ancestor then
-break
-end
-if ancestor:IsA("GuiObject") then
-local stroke = ancestor:FindFirstChildOfClass("UIStroke")
-if stroke and stroke.Transparency < 0.7 then
-if isChistmas(stroke.Color) then
-return true
-end
-end
-if ancestor.BackgroundTransparency < 0.7 then
-if isChistmas(ancestor.BackgroundColor3) then
-return true
-end
-end
-end
-ancestor = ancestor.Parent
-end
-return false
-end
-
-local function isExcitedOrChristmasMood()
+local function isAngryOrExcitedMood()
 local roots = {playerGui}
 local okCore, coreGui = pcall(function()
 return game:GetService("CoreGui")
@@ -219,7 +187,7 @@ continue
 end
 local text = string.gsub(object.Text, "^%s*(.-)%s*$", "%1")
 if string.match(text, "^%d?%d:%d%d$") then
-if isMoodButtonYellow(object) or isMoodButtonChistmas(object) then
+if isMoodButtonYellow(object) then
 return true
 end
 end
@@ -232,7 +200,7 @@ return false
 end
 
 local function isExcitedMood()
-return isExcitedOrChristmasMood()
+return isAngryOrExcitedMood()
 end
 
 local function canUseFileIO()
@@ -1925,7 +1893,7 @@ task.wait(3)
 local nonTargetMoodSince = nil
 while moodWatchLoopId == currentMoodWatchId and gui.Parent do
 if autoPositionEnabled or autoFarmEnabled then
-local ok, validMood = pcall(isExcitedOrChristmasMood)
+local ok, validMood = pcall(isExcitedMood)
 if ok and validMood then
 nonTargetMoodSince = nil
 else
