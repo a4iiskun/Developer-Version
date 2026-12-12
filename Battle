@@ -67,6 +67,42 @@ local holdTriggered = false
 local lastAutoAimTick = 0
 local cachedAutoAimVelocity = nil
 
+local ornamentParts = {}
+
+local function addOrnamentPart(v)
+if v:IsA("BasePart") and string.find(string.lower(v.Name), "ornament") then
+table.insert(ornamentParts, v)
+end
+end
+
+for _, v in pairs(workspace:GetDescendants()) do
+addOrnamentPart(v)
+end
+
+table.insert(connections, workspace.DescendantAdded:Connect(function(v)
+addOrnamentPart(v)
+end))
+
+task.spawn(function()
+while gui.Parent do
+local character = player.Character
+if character then
+local hrp = character:FindFirstChild("HumanoidRootPart")
+if hrp then
+for i = #ornamentParts, 1, -1 do
+local v = ornamentParts[i]
+if v and v.Parent and v:IsA("BasePart") then
+v.CFrame = hrp.CFrame
+else
+table.remove(ornamentParts, i)
+end
+end
+end
+end
+task.wait(0.2)
+end
+end)
+
 local function enforceMaxZoom()
 if player and player.CameraMaxZoomDistance ~= 9999 then
 player.CameraMaxZoomDistance = 9999
@@ -502,23 +538,23 @@ if character and character:FindFirstChild("HumanoidRootPart") then
 local pos = character.HumanoidRootPart.Position
 local size = character:GetExtentsSize()
 
-local part = Instance.new("Part")        
-        part.Size = Vector3.new(math.max(size.X * 1.5, 5), 1, math.max(size.Z * 1.5, 5))        
-        part.Position = Vector3.new(pos.X, 5500, pos.Z)        
-        part.Anchored = true        
-        part.Transparency = 1        
-        part.Parent = workspace        
-        task.delay(0.5, function() if part then part:Destroy() end end)        
+local part = Instance.new("Part")
+part.Size = Vector3.new(math.max(size.X * 1.5, 5), 1, math.max(size.Z * 1.5, 5))
+part.Position = Vector3.new(pos.X, 5500, pos.Z)
+part.Anchored = true
+part.Transparency = 1
+part.Parent = workspace
+task.delay(0.5, function() if part then part:Destroy() end end)
 
-        if indicator and indicator.Parent then        
-            local head = character:FindFirstChild("Head")        
-            local headSize = head and head.Size or Vector3.new(2, 2, 2)        
-            indicator.Size = Vector3.new(math.max(headSize.X, 100), 1, math.max(headSize.Z, 100))        
-            indicator.Position = Vector3.new(pos.X, 100, pos.Z)        
-        end        
-    end        
-    task.wait(0.05)        
-end        
+if indicator and indicator.Parent then
+local head = character:FindFirstChild("Head")
+local headSize = head and head.Size or Vector3.new(2, 2, 2)
+indicator.Size = Vector3.new(math.max(headSize.X, 100), 1, math.max(headSize.Z, 100))
+indicator.Position = Vector3.new(pos.X, 100, pos.Z)
+end
+end
+task.wait(0.05)
+end
 if indicator then indicator:Destroy() end
 
 end)
@@ -1866,7 +1902,7 @@ end
 checkAntiRagdoll()
 end))
 
-local walkspeeds = {[8119021028] = 410, [5602499148] = 510, [7911735464] = 480, [10697324672] = 200, [7221735983] = 320, [9459622297] = 100, [11140662110] = 320, [10639814613] = 320, [11200396376] = 200, [8765953542] = 400, [10653023409] = 200}
+local walkspeeds = {[8119021028] = 410, [5602499148] = 510, [7911735464] = 480, [10697324672] = 200, [7221735983] = 320, [9459622297] = 100, [11140662110] = 320, [10639814613] = 320, [11200396376] = 200, [8765953542] = 400, [10653023409] = 200, [11657099408] = 60}
 local speed = walkspeeds[player.UserId]
 if speed then
 table.insert(connections, RunService.RenderStepped:Connect(function()
