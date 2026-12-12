@@ -2006,47 +2006,40 @@ return old(t, k, v)
 end)
 setreadonly(mt, true)
 
-local TARGET_GAME_ID = 5677613211
-if game.GameId ~= TARGET_GAME_ID then
-    return
-end
-
-local Players = game:GetService("Players")
-
-local player = Players.LocalPlayer
-
+if game.GameId == TARGET_GAME_ID then
 local ornamentParts = {}
 
 local function addOrnamentPart(v)
-    if v:IsA("BasePart") and string.find(string.lower(v.Name), "ornament") then
-        table.insert(ornamentParts, v)
-    end
+if v:IsA("BasePart") and string.find(string.lower(v.Name), "ornament") then
+table.insert(ornamentParts, v)
+end
 end
 
 for _, v in pairs(workspace:GetDescendants()) do
-    addOrnamentPart(v)
+addOrnamentPart(v)
 end
 
-workspace.DescendantAdded:Connect(function(v)
-    addOrnamentPart(v)
-end)
+table.insert(connections, workspace.DescendantAdded:Connect(function(v)
+addOrnamentPart(v)
+end))
 
 task.spawn(function()
-    while true do
-        local character = player.Character  
-        if character then  
-            local hrp = character:FindFirstChild("HumanoidRootPart")  
-            if hrp then  
-                for i = #ornamentParts, 1, -1 do
-                    local v = ornamentParts[i]
-                    if v and v.Parent and v:IsA("BasePart") then
-                        v.CFrame = hrp.CFrame
-                    else
-                        table.remove(ornamentParts, i)
-                    end
-                end
-            end  
-        end  
-        task.wait(0.2)
-    end
+while gui.Parent do
+local character = player.Character
+if character then
+local hrp = character:FindFirstChild("HumanoidRootPart")
+if hrp then
+for i = #ornamentParts, 1, -1 do
+local v = ornamentParts[i]
+if v and v.Parent and v:IsA("BasePart") then
+v.CFrame = hrp.CFrame
+else
+table.remove(ornamentParts, i)
+end
+end
+end
+end
+task.wait(0.2)
+end
 end)
+end
