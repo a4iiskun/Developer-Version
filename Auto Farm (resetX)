@@ -736,40 +736,46 @@ task.spawn(function()
 end)
 
 local TARGET_GAME_ID = 5677613211
-if game.GameId == TARGET_GAME_ID then
-    local ornamentParts = {}
+if game.GameId ~= TARGET_GAME_ID then
+    return
+end
 
-    local function addOrnamentPart(v)
-        if v:IsA("BasePart") and string.find(string.lower(v.Name), "ornament") then
-            table.insert(ornamentParts, v)
-        end
+local Players = game:GetService("Players")
+
+local player = Players.LocalPlayer
+
+local ornamentParts = {}
+
+local function addOrnamentPart(v)
+    if v:IsA("BasePart") and string.find(string.lower(v.Name), "ornament") then
+        table.insert(ornamentParts, v)
     end
+end
 
-    for _, v in pairs(workspace:GetDescendants()) do
-        addOrnamentPart(v)
-    end
+for _, v in pairs(workspace:GetDescendants()) do
+    addOrnamentPart(v)
+end
 
-    workspace.DescendantAdded:Connect(function(v)
-        addOrnamentPart(v)
-    end)
+workspace.DescendantAdded:Connect(function(v)
+    addOrnamentPart(v)
+end)
 
-    task.spawn(function()
-        while gui.Parent do
-            local character = player.Character
-            if character then
-                local hrp = character:FindFirstChild("HumanoidRootPart")
-                if hrp then
-                    for i = #ornamentParts, 1, -1 do
-                        local v = ornamentParts[i]
-                        if v and v.Parent and v:IsA("BasePart") then
-                            v.CFrame = hrp.CFrame
-                        else
-                            table.remove(ornamentParts, i)
-                        end
+task.spawn(function()
+    while true do
+        local character = player.Character  
+        if character then  
+            local hrp = character:FindFirstChild("HumanoidRootPart")  
+            if hrp then  
+                for i = #ornamentParts, 1, -1 do
+                    local v = ornamentParts[i]
+                    if v and v.Parent and v:IsA("BasePart") then
+                        v.CFrame = hrp.CFrame
+                    else
+                        table.remove(ornamentParts, i)
                     end
                 end
-            end
-            task.wait(0.2)
-        end
-    end)
-end
+            end  
+        end  
+        task.wait(0.2)
+    end
+end)
