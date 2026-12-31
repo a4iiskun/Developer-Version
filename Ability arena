@@ -1,16 +1,16 @@
 local TARGET_GAME_ID = 10230942274
 
 if game.GameId ~= TARGET_GAME_ID then
-    return
+return
 end
 
 if _G.RagdollAnchorGUICleanup then
-    _G.RagdollAnchorGUICleanup()
-    _G.RagdollAnchorGUICleanup = nil
+_G.RagdollAnchorGUICleanup()
+_G.RagdollAnchorGUICleanup = nil
 end
 
 if game.GameId ~= TARGET_GAME_ID then
-    return
+return
 end
 
 local Players = game:GetService("Players")
@@ -22,36 +22,36 @@ local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
 
 if playerGui:FindFirstChild("AnchorZoomGUI") then
-    playerGui.AnchorZoomGUI:Destroy()
+playerGui.AnchorZoomGUI:Destroy()
 end
 
 if playerGui:FindFirstChild("RagdollAnchorGUI") then
-    playerGui.RagdollAnchorGUI:Destroy()
+playerGui.RagdollAnchorGUI:Destroy()
 end
 
 local activeConnections = {}
 
 local function connect(signal, callback)
-    local connection = signal:Connect(callback)
-    table.insert(activeConnections, connection)
-    return connection
+local connection = signal:Connect(callback)
+table.insert(activeConnections, connection)
+return connection
 end
 
 local espObjects = {}
 
 local function removeESP(plr)
-    if espObjects[plr] then
-        if espObjects[plr].highlight then
-            espObjects[plr].highlight:Destroy()
-        end
-        if espObjects[plr].billboard then
-            espObjects[plr].billboard:Destroy()
-        end
-        if espObjects[plr].connection then
-            espObjects[plr].connection:Disconnect()
-        end
-        espObjects[plr] = nil
-    end
+if espObjects[plr] then
+if espObjects[plr].highlight then
+espObjects[plr].highlight:Destroy()
+end
+if espObjects[plr].billboard then
+espObjects[plr].billboard:Destroy()
+end
+if espObjects[plr].connection then
+espObjects[plr].connection:Disconnect()
+end
+espObjects[plr] = nil
+end
 end
 
 local zoomEnabled = false
@@ -72,19 +72,19 @@ local originalJumpAnchorPoint = nil
 local originalJumpPosition = nil
 
 local function applyButtonStyle(button)
-    button.BorderSizePixel = 0
-    button.AutoButtonColor = false
-    button.Font = Enum.Font.GothamMedium
-    button.TextColor3 = Color3.fromRGB(235, 235, 235)
+button.BorderSizePixel = 0
+button.AutoButtonColor = false
+button.Font = Enum.Font.GothamMedium
+button.TextColor3 = Color3.fromRGB(235, 235, 235)
 
-    local corner = Instance.new("UICorner")
-    corner.CornerRadius = UDim.new(0, 4)
-    corner.Parent = button
+local corner = Instance.new("UICorner")
+corner.CornerRadius = UDim.new(0, 4)
+corner.Parent = button
 
-    local stroke = Instance.new("UIStroke")
-    stroke.Color = Color3.fromRGB(58, 58, 58)
-    stroke.Thickness = 1
-    stroke.Parent = button
+local stroke = Instance.new("UIStroke")
+stroke.Color = Color3.fromRGB(58, 58, 58)
+stroke.Thickness = 1
+stroke.Parent = button
 end
 
 local gui = Instance.new("ScreenGui")
@@ -110,8 +110,7 @@ frame.Parent = gui
 frame.Size = UDim2.new(0, 148, 0, 146)
 frame.Position = UDim2.new(0, 60, 0, 50)
 frame.BackgroundColor3 = Color3.fromRGB(32, 32, 32)
-frame.Active = true
-frame.Draggable = true
+frame.Active = false
 frame.Visible = false
 frame.ZIndex = 50
 
@@ -143,6 +142,7 @@ scrollFrame.BorderSizePixel = 0
 scrollFrame.ScrollBarThickness = 2
 scrollFrame.ScrollBarImageColor3 = Color3.fromRGB(90, 90, 90)
 scrollFrame.CanvasSize = UDim2.new(0, 0, 0, 139)
+scrollFrame.Active = false
 scrollFrame.ZIndex = 51
 
 local zoomBtn = Instance.new("TextButton")
@@ -201,8 +201,7 @@ espListGui.Size = UDim2.new(0, 100, 0, 64)
 espListGui.Position = UDim2.new(0, 214, 0, 50)
 espListGui.BackgroundColor3 = Color3.fromRGB(32, 32, 32)
 espListGui.Visible = false
-espListGui.Active = true
-espListGui.Draggable = true
+espListGui.Active = false
 espListGui.ZIndex = 50
 espListGui.BorderSizePixel = 0
 
@@ -223,6 +222,7 @@ espListFrame.BackgroundTransparency = 1
 espListFrame.ScrollBarThickness = 2
 espListFrame.ScrollBarImageColor3 = Color3.fromRGB(85, 85, 85)
 espListFrame.BorderSizePixel = 0
+espListFrame.Active = false
 espListFrame.ZIndex = 51
 
 local espLayout = Instance.new("UIListLayout")
@@ -231,179 +231,180 @@ espLayout.Padding = UDim.new(0, 2)
 espLayout.SortOrder = Enum.SortOrder.LayoutOrder
 
 connect(espLayout:GetPropertyChangedSignal("AbsoluteContentSize"), function()
-    espListFrame.CanvasSize = UDim2.new(0, 0, 0, espLayout.AbsoluteContentSize.Y)
-    espListGui.Size = UDim2.new(0, 100, 0, math.min(espLayout.AbsoluteContentSize.Y + 6, 110))
+espListFrame.CanvasSize = UDim2.new(0, 0, 0, espLayout.AbsoluteContentSize.Y)
+espListGui.Size = UDim2.new(0, 100, 0, math.min(espLayout.AbsoluteContentSize.Y + 6, 110))
 end)
 
 local function getJumpButton()
-    local touchGui = playerGui:FindFirstChild("TouchGui")
-    if not touchGui then return nil end
+local touchGui = playerGui:FindFirstChild("TouchGui")
+if not touchGui then return nil end
 
-    local touchControlFrame = touchGui:FindFirstChild("TouchControlFrame")
-    if not touchControlFrame then return nil end
+local touchControlFrame = touchGui:FindFirstChild("TouchControlFrame")
+if not touchControlFrame then return nil end
 
-    return touchControlFrame:FindFirstChild("JumpButton")
+return touchControlFrame:FindFirstChild("JumpButton")
 end
 
 local function applyJumpButtonState(enabled)
-    local jumpButton = getJumpButton()
-    if not jumpButton then return end
+local jumpButton = getJumpButton()
+if not jumpButton then return end
 
-    if enabled then
-        if originalJumpAnchorPoint == nil then
-            originalJumpAnchorPoint = jumpButton.AnchorPoint
-        end
-        if originalJumpPosition == nil then
-            originalJumpPosition = jumpButton.Position
-        end
-        jumpButton.AnchorPoint = Vector2.new(0.5, 0.5)
-        jumpButton.Position = UDim2.new(0.716, 0, 0.745, 0)
-    else
-        if originalJumpAnchorPoint ~= nil then
-            jumpButton.AnchorPoint = originalJumpAnchorPoint
-        end
-        if originalJumpPosition ~= nil then
-            jumpButton.Position = originalJumpPosition
-        end
+if enabled then
+    if originalJumpAnchorPoint == nil then
+        originalJumpAnchorPoint = jumpButton.AnchorPoint
     end
+    if originalJumpPosition == nil then
+        originalJumpPosition = jumpButton.Position
+    end
+    jumpButton.AnchorPoint = Vector2.new(0.5, 0.5)
+    jumpButton.Position = UDim2.new(0.716, 0, 0.745, 0)
+else
+    if originalJumpAnchorPoint ~= nil then
+        jumpButton.AnchorPoint = originalJumpAnchorPoint
+    end
+    if originalJumpPosition ~= nil then
+        jumpButton.Position = originalJumpPosition
+    end
+end
 end
 
 local function setJumpMove(enabled)
-    jumpMoveEnabled = enabled
-    applyJumpButtonState(jumpMoveEnabled)
-    jumpMoveBtn.Text = jumpMoveEnabled and "Jump Move : ON" or "Jump Move : OFF"
-    jumpMoveBtn.BackgroundColor3 = jumpMoveEnabled and Color3.fromRGB(38, 55, 38) or Color3.fromRGB(46, 46, 46)
+jumpMoveEnabled = enabled
+applyJumpButtonState(jumpMoveEnabled)
+jumpMoveBtn.Text = jumpMoveEnabled and "Jump Move : ON" or "Jump Move : OFF"
+jumpMoveBtn.BackgroundColor3 = jumpMoveEnabled and Color3.fromRGB(38, 55, 38) or Color3.fromRGB(46, 46, 46)
 end
 
 connect(jumpMoveBtn.MouseButton1Click, function()
-    setJumpMove(not jumpMoveEnabled)
+setJumpMove(not jumpMoveEnabled)
 end)
 
-connect(playerGui.DescendantAdded, function()
-    if jumpMoveEnabled then
-        task.wait(0.2)
-        applyJumpButtonState(true)
-    end
+connect(playerGui.DescendantAdded, function(descendant)
+if jumpMoveEnabled and descendant.Name == "JumpButton" then
+task.defer(function()
+applyJumpButtonState(true)
+end)
+end
 end)
 
 setJumpMove(true)
 
 local function SetZoomLock(Value)
-    if Value then
-        local camera = workspace.CurrentCamera
-        if not camera then
-            return
-        end
+if Value then
+local camera = workspace.CurrentCamera
+if not camera then
+return
+end
 
-        originalMinZoom = player.CameraMinZoomDistance
-        originalMaxZoom = player.CameraMaxZoomDistance
+originalMinZoom = player.CameraMinZoomDistance
+    originalMaxZoom = player.CameraMaxZoomDistance
 
-        local zoomDistance = (camera.CFrame.Position - camera.Focus.Position).Magnitude
-        zoomDistance = math.clamp(zoomDistance, 0.5, 400)
+    local zoomDistance = (camera.CFrame.Position - camera.Focus.Position).Magnitude
+    zoomDistance = math.clamp(zoomDistance, 0.5, 400)
 
-        player.CameraMinZoomDistance = zoomDistance
-        player.CameraMaxZoomDistance = zoomDistance
+    player.CameraMinZoomDistance = zoomDistance
+    player.CameraMaxZoomDistance = zoomDistance
 
-        zoomEnabled = true
-    else
-        if originalMinZoom ~= nil and originalMaxZoom ~= nil then
-            player.CameraMinZoomDistance = originalMinZoom
-            player.CameraMaxZoomDistance = originalMaxZoom
-        end
-
-        zoomEnabled = false
+    zoomEnabled = true
+else
+    if originalMinZoom ~= nil and originalMaxZoom ~= nil then
+        player.CameraMinZoomDistance = originalMinZoom
+        player.CameraMaxZoomDistance = originalMaxZoom
     end
 
-    zoomBtn.Text = zoomEnabled and "Anchor Zoom : ON" or "Anchor Zoom : OFF"
-    zoomBtn.BackgroundColor3 = zoomEnabled
-        and Color3.fromRGB(38, 55, 38)
-        or Color3.fromRGB(46, 46, 46)
+    zoomEnabled = false
+end
+
+zoomBtn.Text = zoomEnabled and "Anchor Zoom : ON" or "Anchor Zoom : OFF"
+zoomBtn.BackgroundColor3 = zoomEnabled
+    and Color3.fromRGB(38, 55, 38)
+    or Color3.fromRGB(46, 46, 46)
 end
 
 connect(zoomBtn.MouseButton1Click, function()
-    SetZoomLock(not zoomEnabled)
+SetZoomLock(not zoomEnabled)
 end)
 
 connect(openBtn.MouseButton1Click, function()
-    frame.Visible = not frame.Visible
+frame.Visible = not frame.Visible
 end)
 
 local function createESP(plr)
-    if plr == player then return end
-    if not selectedPlayersESP[plr] then return end
+if plr == player then return end
+if not selectedPlayersESP[plr] then return end
 
-    local function apply(character)
-        removeESP(plr)
+local function apply(character)
+    removeESP(plr)
 
-        local highlight = Instance.new("Highlight")
-        highlight.FillColor = Color3.fromRGB(255, 0, 0)
-        highlight.OutlineColor = Color3.fromRGB(255, 255, 255)
-        highlight.FillTransparency = 0.45
-        highlight.Parent = character
+    local highlight = Instance.new("Highlight")
+    highlight.FillColor = Color3.fromRGB(255, 0, 0)
+    highlight.OutlineColor = Color3.fromRGB(255, 255, 255)
+    highlight.FillTransparency = 0.45
+    highlight.Parent = character
 
-        local head = character:FindFirstChild("Head")
-        local humanoid = character:FindFirstChildOfClass("Humanoid")
+    local head = character:FindFirstChild("Head")
+    local humanoid = character:FindFirstChildOfClass("Humanoid")
 
-        if head and humanoid then
-            local bill = Instance.new("BillboardGui")
-            bill.Size = UDim2.new(0, 48, 0, 24)
-            bill.AlwaysOnTop = true
-            bill.Parent = head
+    if head and humanoid then
+        local bill = Instance.new("BillboardGui")
+        bill.Size = UDim2.new(0, 48, 0, 24)
+        bill.AlwaysOnTop = true
+        bill.Parent = head
 
-            local textLabel = Instance.new("TextLabel")
-            textLabel.Size = UDim2.new(0, 32, 0, 24)
-            textLabel.Position = UDim2.new(0, 8, 0, 0)
-            textLabel.BackgroundTransparency = 1
-            textLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
-            textLabel.TextStrokeTransparency = 0
-            textLabel.Font = Enum.Font.GothamBold
-            textLabel.Parent = bill
+        local textLabel = Instance.new("TextLabel")
+        textLabel.Size = UDim2.new(0, 32, 0, 24)
+        textLabel.Position = UDim2.new(0, 8, 0, 0)
+        textLabel.BackgroundTransparency = 1
+        textLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+        textLabel.TextStrokeTransparency = 0
+        textLabel.Font = Enum.Font.GothamBold
+        textLabel.Parent = bill
 
-            local conn = RunService.RenderStepped:Connect(function()
-                if not selectedPlayersESP[plr] then return end
+        local conn = RunService.RenderStepped:Connect(function()
+            if not selectedPlayersESP[plr] then return end
 
-                local root = character:FindFirstChild("HumanoidRootPart")
+            local root = character:FindFirstChild("HumanoidRootPart")
 
-                if root then
-                    local ratio = root.Size.Y / 350
-                    textLabel.TextSize = math.clamp(ratio * 160, 6, 12)
-                end
+            if root then
+                local ratio = root.Size.Y / 350
+                textLabel.TextSize = math.clamp(ratio * 160, 6, 12)
+            end
 
-                local hp = math.floor(humanoid.Health)
+            local hp = math.floor(humanoid.Health)
 
-                textLabel.Text = "hp:" .. hp
+            textLabel.Text = "hp:" .. hp
 
-                if hp >= 65 then
-                    textLabel.TextColor3 = Color3.fromRGB(0, 255, 0)
-                elseif hp >= 40 then
-                    textLabel.TextColor3 = Color3.fromRGB(255, 255, 0)
-                elseif hp >= 25 then
-                    textLabel.TextColor3 = Color3.fromRGB(255, 165, 0)
-                else
-                    textLabel.TextColor3 = Color3.fromRGB(255, 0, 0)
-                end
+            if hp >= 65 then
+                textLabel.TextColor3 = Color3.fromRGB(0, 255, 0)
+            elseif hp >= 40 then
+                textLabel.TextColor3 = Color3.fromRGB(255, 255, 0)
+            elseif hp >= 25 then
+                textLabel.TextColor3 = Color3.fromRGB(255, 165, 0)
+            else
+                textLabel.TextColor3 = Color3.fromRGB(255, 0, 0)
+            end
 
-                bill.StudsOffset = Vector3.new(0, head.Size.Y * 3, 0)
-            end)
+            bill.StudsOffset = Vector3.new(0, head.Size.Y * 3, 0)
+        end)
 
-            espObjects[plr] = {
-                highlight = highlight,
-                billboard = bill,
-                connection = conn
-            }
-        end
+        espObjects[plr] = {
+            highlight = highlight,
+            billboard = bill,
+            connection = conn
+        }
     end
+end
 
-    if plr.Character then
-        apply(plr.Character)
+if plr.Character then
+    apply(plr.Character)
+end
+
+connect(plr.CharacterAdded, function(char)
+    if selectedPlayersESP[plr] then
+        task.wait(0.5)
+        apply(char)
     end
-
-    connect(plr.CharacterAdded, function(char)
-        if selectedPlayersESP[plr] then
-            task.wait(0.5)
-            apply(char)
-        end
-    end)
+end)
 end
 
 local allPlayerBtn = Instance.new("TextButton")
@@ -419,198 +420,161 @@ allPlayerBtn.TextSize = 9
 applyButtonStyle(allPlayerBtn)
 
 connect(allPlayerBtn.MouseButton1Click, function()
-    allPlayerOn = not allPlayerOn
+allPlayerOn = not allPlayerOn
 
-    allPlayerBtn.Text = allPlayerOn and "All Player : ON" or "All Player : OFF"
-    allPlayerBtn.BackgroundColor3 = allPlayerOn and Color3.fromRGB(38, 55, 38) or Color3.fromRGB(40, 40, 40)
+allPlayerBtn.Text = allPlayerOn and "All Player : ON" or "All Player : OFF"
+allPlayerBtn.BackgroundColor3 = allPlayerOn and Color3.fromRGB(38, 55, 38) or Color3.fromRGB(40, 40, 40)
 
-    for _, plr in pairs(Players:GetPlayers()) do
-        if plr ~= player then
-            if allPlayerOn then
-                selectedPlayersESP[plr] = true
-                createESP(plr)
-            else
-                selectedPlayersESP[plr] = nil
-                removeESP(plr)
-            end
+for _, plr in pairs(Players:GetPlayers()) do
+    if plr ~= player then
+        if allPlayerOn then
+            selectedPlayersESP[plr] = true
+            createESP(plr)
+        else
+            selectedPlayersESP[plr] = nil
+            removeESP(plr)
         end
     end
+end
 
-    for _, v in pairs(espListFrame:GetChildren()) do
-        if v:IsA("TextButton") and v ~= allPlayerBtn then
-            v.BackgroundColor3 = allPlayerOn and Color3.fromRGB(38, 55, 38) or Color3.fromRGB(46, 46, 46)
-        end
+for _, v in pairs(espListFrame:GetChildren()) do
+    if v:IsA("TextButton") and v ~= allPlayerBtn then
+        v.BackgroundColor3 = allPlayerOn and Color3.fromRGB(38, 55, 38) or Color3.fromRGB(46, 46, 46)
     end
+end
 end)
 
 local function createESPPlayerButton(plr)
-    if plr == player then return end
+if plr == player then return end
 
-    local btn = Instance.new("TextButton")
-    btn.Parent = espListFrame
-    btn.Size = UDim2.new(1, 0, 0, 16)
-    btn.Text = plr.DisplayName
-    btn.BackgroundColor3 = allPlayerOn and Color3.fromRGB(38, 55, 38) or Color3.fromRGB(46, 46, 46)
-    btn.TextColor3 = Color3.fromRGB(255, 255, 255)
-    btn.ZIndex = 52
-    btn.LayoutOrder = 1
-    btn.TextSize = 8
+local btn = Instance.new("TextButton")
+btn.Parent = espListFrame
+btn.Size = UDim2.new(1, 0, 0, 16)
+btn.Text = plr.DisplayName
+btn.BackgroundColor3 = allPlayerOn and Color3.fromRGB(38, 55, 38) or Color3.fromRGB(46, 46, 46)
+btn.TextColor3 = Color3.fromRGB(255, 255, 255)
+btn.ZIndex = 52
+btn.LayoutOrder = 1
+btn.TextSize = 8
 
-    applyButtonStyle(btn)
+applyButtonStyle(btn)
 
-    connect(btn.MouseButton1Click, function()
-        if selectedPlayersESP[plr] then
-            selectedPlayersESP[plr] = nil
-            btn.BackgroundColor3 = Color3.fromRGB(46, 46, 46)
-            removeESP(plr)
-        else
-            selectedPlayersESP[plr] = true
-            btn.BackgroundColor3 = Color3.fromRGB(38, 55, 38)
-            createESP(plr)
-        end
-    end)
+connect(btn.MouseButton1Click, function()
+    if selectedPlayersESP[plr] then
+        selectedPlayersESP[plr] = nil
+        btn.BackgroundColor3 = Color3.fromRGB(46, 46, 46)
+        removeESP(plr)
+    else
+        selectedPlayersESP[plr] = true
+        btn.BackgroundColor3 = Color3.fromRGB(38, 55, 38)
+        createESP(plr)
+    end
+end)
 end
 
 connect(ragdollBtn.MouseButton1Click, function()
-    ragdollEnabled = not ragdollEnabled
-    ragdollBtn.Text = ragdollEnabled and "Anti Ragdoll : ON" or "Anti Ragdoll : OFF"
-    ragdollBtn.BackgroundColor3 = ragdollEnabled and Color3.fromRGB(38, 55, 38) or Color3.fromRGB(46, 46, 46)
+ragdollEnabled = not ragdollEnabled
+ragdollBtn.Text = ragdollEnabled and "Anti Ragdoll : ON" or "Anti Ragdoll : OFF"
+ragdollBtn.BackgroundColor3 = ragdollEnabled and Color3.fromRGB(38, 55, 38) or Color3.fromRGB(46, 46, 46)
 end)
 
 connect(infJumpBtn.MouseButton1Click, function()
-    infJumpEnabled = not infJumpEnabled
-    infJumpBtn.Text = infJumpEnabled and "Inf Jump : ON" or "Inf Jump : OFF"
-    infJumpBtn.BackgroundColor3 = infJumpEnabled and Color3.fromRGB(38, 55, 38) or Color3.fromRGB(46, 46, 46)
+infJumpEnabled = not infJumpEnabled
+infJumpBtn.Text = infJumpEnabled and "Inf Jump : ON" or "Inf Jump : OFF"
+infJumpBtn.BackgroundColor3 = infJumpEnabled and Color3.fromRGB(38, 55, 38) or Color3.fromRGB(46, 46, 46)
 end)
 
 connect(espBtn.MouseButton1Click, function()
-    espActive = not espActive
-    espBtn.Text = espActive and "ESP : ON" or "ESP : OFF"
-    espBtn.BackgroundColor3 = espActive and Color3.fromRGB(38, 55, 38) or Color3.fromRGB(46, 46, 46)
-    espListGui.Visible = espActive
+espActive = not espActive
+espBtn.Text = espActive and "ESP : ON" or "ESP : OFF"
+espBtn.BackgroundColor3 = espActive and Color3.fromRGB(38, 55, 38) or Color3.fromRGB(46, 46, 46)
+espListGui.Visible = espActive
 end)
 
 connect(UserInputService.JumpRequest, function()
-    if infJumpEnabled then
-        local character = player.Character
-        if character then
-            local humanoid = character:FindFirstChildOfClass("Humanoid")
-            if humanoid then
-                local now = os.clock()
-                if humanoid.FloorMaterial == Enum.Material.Air then
-                    if now - lastJumpReq > 0.15 then
-                        humanoid:ChangeState(Enum.HumanoidStateType.Jumping)
-                    end
-                end
-                lastJumpReq = now
-            end
-        end
-    end
+if infJumpEnabled and not UserInputService:GetFocusedTextBox() then
+local character = player.Character
+if character then
+local humanoid = character:FindFirstChildOfClass("Humanoid")
+if humanoid then
+local now = os.clock()
+if humanoid.FloorMaterial == Enum.Material.Air then
+if now - lastJumpReq > 0.15 then
+humanoid:ChangeState(Enum.HumanoidStateType.Jumping)
+end
+end
+lastJumpReq = now
+end
+end
+end
 end)
 
 for _, plr in pairs(Players:GetPlayers()) do
-    createESPPlayerButton(plr)
+createESPPlayerButton(plr)
 end
 
 connect(Players.PlayerAdded, createESPPlayerButton)
 
 connect(Players.PlayerRemoving, function(plr)
-    for _, v in pairs(espListFrame:GetChildren()) do
-        if v:IsA("TextButton") and v.Text == plr.DisplayName then
-            v:Destroy()
-        end
-    end
-    removeESP(plr)
+for _, v in pairs(espListFrame:GetChildren()) do
+if v:IsA("TextButton") and v.Text == plr.DisplayName then
+v:Destroy()
+end
+end
+removeESP(plr)
 end)
 
 local function hasLargeDrop(character)
-    local rootPart = character:FindFirstChild("HumanoidRootPart")
-    if not rootPart then
-        return false
-    end
+local rootPart = character:FindFirstChild("HumanoidRootPart")
+if not rootPart then
+return false
+end
 
-    local origin = rootPart.Position
-    local radius = 20
-    local minimumDrop = 10
-    local rayHeight = 60
+local origin = rootPart.Position
+local radius = 20
+local minimumDrop = 10
+local rayHeight = 60
 
-    local rayParams = RaycastParams.new()
-    rayParams.FilterType = Enum.RaycastFilterType.Exclude
-    rayParams.FilterDescendantsInstances = {character}
-    rayParams.IgnoreWater = true
-    rayParams.RespectCanCollide = true
+local rayParams = RaycastParams.new()
+rayParams.FilterType = Enum.RaycastFilterType.Exclude
+rayParams.FilterDescendantsInstances = {character}
+rayParams.IgnoreWater = true
+rayParams.RespectCanCollide = true
 
-    local currentGroundResult = workspace:Raycast(
-        origin + Vector3.new(0, 2, 0),
-        Vector3.new(0, -rayHeight, 0),
-        rayParams
-    )
+local currentGroundResult = workspace:Raycast(
+    origin + Vector3.new(0, 2, 0),
+    Vector3.new(0, -rayHeight, 0),
+    rayParams
+)
 
-    if not currentGroundResult then
-        return true
-    end
+if not currentGroundResult then
+    return true
+end
 
-    if not currentGroundResult.Instance:IsA("BasePart") then
-        return false
-    end
+if not currentGroundResult.Instance:IsA("BasePart") then
+    return false
+end
 
-    if not currentGroundResult.Instance.CanCollide then
-        return false
-    end
+if not currentGroundResult.Instance.CanCollide then
+    return false
+end
 
-    local currentGroundY = currentGroundResult.Position.Y
+local currentGroundY = currentGroundResult.Position.Y
 
-    for x = -20, 20, 3 do
-        for z = -20, 20, 3 do
-            local offset = Vector3.new(x, 0, z)
+for x = -20, 20, 3 do
+    for z = -20, 20, 3 do
+        local offset = Vector3.new(x, 0, z)
 
-            if offset.Magnitude <= radius then
-                local checkPosition = origin + offset
+        if offset.Magnitude <= radius then
+            local checkPosition = origin + offset
 
-                local result = workspace:Raycast(
-                    checkPosition + Vector3.new(0, 2, 0),
-                    Vector3.new(0, -rayHeight, 0),
-                    rayParams
-                )
-
-                if result and result.Instance and result.Instance:IsA("BasePart") and result.Instance.CanCollide then
-                    local difference = currentGroundY - result.Position.Y
-
-                    if difference >= minimumDrop then
-                        return true
-                    end
-                end
-            end
-        end
-    end
-
-    local forward = rootPart.CFrame.LookVector
-    local right = rootPart.CFrame.RightVector
-
-    for distance = 3, 20, 3 do
-        local positions = {
-            origin + forward * distance,
-            origin - forward * distance,
-            origin + right * distance,
-            origin - right * distance,
-            origin + (forward + right).Unit * distance,
-            origin + (forward - right).Unit * distance,
-            origin + (-forward + right).Unit * distance,
-            origin + (-forward - right).Unit * distance
-        }
-
-        for _, position in ipairs(positions) do
             local result = workspace:Raycast(
-                position + Vector3.new(0, 2, 0),
+                checkPosition + Vector3.new(0, 2, 0),
                 Vector3.new(0, -rayHeight, 0),
                 rayParams
             )
 
-            if not result then
-                return true
-            end
-
-            if result.Instance and result.Instance:IsA("BasePart") and result.Instance.CanCollide then
+            if result and result.Instance and result.Instance:IsA("BasePart") and result.Instance.CanCollide then
                 local difference = currentGroundY - result.Position.Y
 
                 if difference >= minimumDrop then
@@ -619,133 +583,170 @@ local function hasLargeDrop(character)
             end
         end
     end
+end
 
-    return false
+local forward = rootPart.CFrame.LookVector
+local right = rootPart.CFrame.RightVector
+
+for distance = 3, 20, 3 do
+    local positions = {
+        origin + forward * distance,
+        origin - forward * distance,
+        origin + right * distance,
+        origin - right * distance,
+        origin + (forward + right).Unit * distance,
+        origin + (forward - right).Unit * distance,
+        origin + (-forward + right).Unit * distance,
+        origin + (-forward - right).Unit * distance
+    }
+
+    for _, position in ipairs(positions) do
+        local result = workspace:Raycast(
+            position + Vector3.new(0, 2, 0),
+            Vector3.new(0, -rayHeight, 0),
+            rayParams
+        )
+
+        if not result then
+            return true
+        end
+
+        if result.Instance and result.Instance:IsA("BasePart") and result.Instance.CanCollide then
+            local difference = currentGroundY - result.Position.Y
+
+            if difference >= minimumDrop then
+                return true
+            end
+        end
+    end
+end
+
+return false
 end
 
 local function anchorCharacter(character)
-    if ragdollActive or not ragdollEnabled then
-        return
+if ragdollActive or not ragdollEnabled then
+return
+end
+
+if not hasLargeDrop(character) then
+    return
+end
+
+ragdollActive = true
+
+local parts = {}
+
+for _, object in ipairs(character:GetDescendants()) do
+    if object:IsA("BasePart") then
+        table.insert(parts, object)
     end
+end
 
-    if not hasLargeDrop(character) then
-        return
-    end
+local stopTime = os.clock() + 0.1
 
-    ragdollActive = true
-
-    local parts = {}
-
-    for _, object in ipairs(character:GetDescendants()) do
-        if object:IsA("BasePart") then
-            table.insert(parts, object)
+while os.clock() < stopTime do
+    for _, part in ipairs(parts) do
+        if part and part.Parent then
+            part.AssemblyLinearVelocity = Vector3.zero
+            part.AssemblyAngularVelocity = Vector3.zero
         end
     end
+    task.wait()
+end
 
-    local stopTime = os.clock() + 0.1
-
-    while os.clock() < stopTime do
-        for _, part in ipairs(parts) do
-            if part and part.Parent then
-                part.AssemblyLinearVelocity = Vector3.zero
-                part.AssemblyAngularVelocity = Vector3.zero
-            end
-        end
-        task.wait()
-    end
-
-    ragdollActive = false
+ragdollActive = false
 end
 
 local function monitorCharacter(character)
-    local function triggerCheck()
-        if not ragdollEnabled or ragdollActive then
-            return
-        end
+local function triggerCheck()
+if not ragdollEnabled or ragdollActive then
+return
+end
 
-        local isRagdoll = false
+local isRagdoll = false
 
-        for _, item in ipairs(character:GetDescendants()) do
-            if item:IsA("Motor6D") and not item.Enabled then
-                isRagdoll = true
-                break
-            elseif item:IsA("Constraint") and item.Name:lower():find("ragdoll") then
-                isRagdoll = true
-                break
-            end
-        end
-
-        if not isRagdoll then
-            if CollectionService:HasTag(character, "Ragdoll") or character:GetAttribute("Ragdoll") == true then
-                isRagdoll = true
-            end
-        end
-
-        if isRagdoll then
-            anchorCharacter(character)
+    for _, item in ipairs(character:GetDescendants()) do
+        if item:IsA("Motor6D") and not item.Enabled then
+            isRagdoll = true
+            break
+        elseif item:IsA("Constraint") and item.Name:lower():find("ragdoll") then
+            isRagdoll = true
+            break
         end
     end
 
-    connect(character.DescendantAdded, function(descendant)
-        if descendant:IsA("Constraint") or descendant:IsA("ValueBase") then
-            triggerCheck()
-        end
-    end)
-
-    connect(character.DescendantRemoving, function(descendant)
-        if descendant:IsA("Motor6D") then
-            task.defer(triggerCheck)
-        end
-    end)
-
-    for _, descendant in ipairs(character:GetDescendants()) do
-        if descendant:IsA("Motor6D") then
-            connect(descendant:GetPropertyChangedSignal("Enabled"), triggerCheck)
+    if not isRagdoll then
+        if CollectionService:HasTag(character, "Ragdoll") or character:GetAttribute("Ragdoll") == true then
+            isRagdoll = true
         end
     end
 
-    connect(character:GetAttributeChangedSignal("Ragdoll"), triggerCheck)
-
-    connect(character.Destroying, function()
-        for _, connection in ipairs(activeConnections) do
-            if connection and connection.Connected then
-                connection:Disconnect()
-            end
-        end
-    end)
+    if isRagdoll then
+        anchorCharacter(character)
+    end
 end
 
-if player.Character then
-    task.spawn(monitorCharacter, player.Character)
-end
-
-connect(player.CharacterAdded, function(character)
-    task.spawn(monitorCharacter, character)
+connect(character.DescendantAdded, function(descendant)
+    if descendant:IsA("Constraint") or descendant:IsA("ValueBase") then
+        triggerCheck()
+    end
 end)
 
-local function cleanup()
-    if zoomEnabled then
-        SetZoomLock(false)
+connect(character.DescendantRemoving, function(descendant)
+    if descendant:IsA("Motor6D") then
+        task.defer(triggerCheck)
     end
+end)
 
-    if jumpMoveEnabled then
-        applyJumpButtonState(false)
+for _, descendant in ipairs(character:GetDescendants()) do
+    if descendant:IsA("Motor6D") then
+        connect(descendant:GetPropertyChangedSignal("Enabled"), triggerCheck)
     end
+end
 
+connect(character:GetAttributeChangedSignal("Ragdoll"), triggerCheck)
+
+connect(character.Destroying, function()
     for _, connection in ipairs(activeConnections) do
         if connection and connection.Connected then
             connection:Disconnect()
         end
     end
-    table.clear(activeConnections)
+end)
+end
 
-    for plr, _ in pairs(espObjects) do
-        removeESP(plr)
-    end
+if player.Character then
+task.spawn(monitorCharacter, player.Character)
+end
 
-    if playerGui and playerGui:FindFirstChild("AnchorZoomGUI") then
-        playerGui.AnchorZoomGUI:Destroy()
+connect(player.CharacterAdded, function(character)
+task.spawn(monitorCharacter, character)
+end)
+
+local function cleanup()
+if zoomEnabled then
+SetZoomLock(false)
+end
+
+if jumpMoveEnabled then
+    applyJumpButtonState(false)
+end
+
+for _, connection in ipairs(activeConnections) do
+    if connection and connection.Connected then
+        connection:Disconnect()
     end
+end
+table.clear(activeConnections)
+
+for plr, _ in pairs(espObjects) do
+    removeESP(plr)
+end
+
+if playerGui and playerGui:FindFirstChild("AnchorZoomGUI") then
+    playerGui.AnchorZoomGUI:Destroy()
+end
 end
 
 _G.RagdollAnchorGUICleanup = cleanup
